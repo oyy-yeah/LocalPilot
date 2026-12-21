@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import backends, cloud, diagnose as diag, gguf, hardware, history, ollama_client, openai_bench, profile as profile_mod, recommend as recommend_mod, report as report_mod, web
+from . import backends, cloud, diagnose as diag, gguf, guard as guard_mod, hardware, history, ollama_client, openai_bench, profile as profile_mod, recommend as recommend_mod, router as router_mod, report as report_mod, web
 
 
 def _print_json(data: dict) -> None:
@@ -317,6 +317,65 @@ def cmd_profiles(args) -> int:
     return 0
 
 
+def cmd_launch(args) -> int:
+    """一键启动检查：后端健康 + 冒烟测试，失败给出回退建议。"""
+    found = backends.detect_backends()
+    if not found:
+        print("未检测到运行中的推理后端。请先启动 Ollama / LM Studio / llama.cpp，"
+              "或用 gguf 命令分析模型文件后按推荐参数启动。", file=sys.stderr)
+        return 1
+    for item in found:
+        print(f"后端就绪：{item['name']}（{len(item['models'])} 个模型）")
+    model = args.model or (found[0]["models"][0] if found[0]["models"] else None)
+    if not model:
+        print("后端已启动但未加载模型，请先拉取/加载一个模型。", file=sys.stderr)
+        return 1
+    print(f"冒烟测试：{model} …")
+    try:
+        if found[0]["kind"] == "ollama":
+            bench = ollama_client.benchmark(model, num_ctx=args.num_ctx, num_predict=32,
+                                            prompt="用一句话打招呼。")
+            print(f"冒烟通过 ✓ 生成 {bench.eval_tokens_per_sec} tok/s，"
+                  f"CPU 卸载 {round((bench.cpu_offload_ratio or 0) * 100)}%")
+            print(f"回复：{bench.response_preview}")
+        else:
+            result = openai_bench.bench_openai(found[0]["base"], model, num_predict=32)
+            print(f"冒烟通过 ✓ 首 token {result['ttft_seconds']}s，生成 {result['eval_tokens_per_sec']} tok/s")
+    except Exception as exc:
+        print(f"冒烟失败：{exc}", file=sys.stderr)
+        print("回退建议：降上下文一档（sweep 找最优）、换更低量化，或检查显存是否被其他程序占满（profile 看账本）。")
+        return 1
+    return 0
+
+
+def cmd_guard(args) -> int:
+    """运行时守护：持续监控显存/温度/功耗并告警。"""
+    print(f"守护监控 {args.seconds} 秒（每 {args.interval} 秒采样，Ctrl+C 停止）…")
+    try:
+        samples = guard_mod.guard(seconds=args.seconds, interval=args.interval)
+    except KeyboardInterrupt:
+        print("已停止。")
+        return 0
+    alerts = sum(1 for s in samples if not s["ok"])
+    print(f"监控结束：{len(samples)} 次采样，{alerts} 次告警。")
+    return 0
+
+
+def cmd_route(args) -> int:
+    """智能路由：本地优先，超长/失败自动云端兜底，全程透明。"""
+    try:
+        result = router_mod.run(args.prompt, args.model, local_ctx_limit=args.num_ctx,
+                                privacy=args.privacy)
+    except Exception as exc:
+        print(f"路由执行失败：{exc}", file=sys.stderr)
+        return 1
+    history.record("route", {"route": result["route"], "reason": result["reason"]})
+    _print_json(result)
+    where = "本地" if result["route"] == "local" else "云端"
+    print(f"\n本次走{where}：{result['reason']}")
+    return 0
+
+
 def cmd_cloud_test(args) -> int:
     try:
         result = cloud.chat(args.prompt)
@@ -397,6 +456,23 @@ def main(argv: list[str] | None = None) -> int:
     profiles.add_argument("--num-ctx", type=int, default=8192)
     profiles.add_argument("--output", default="localpilot-profile.json")
     profiles.set_defaults(func=cmd_profiles)
+
+    launch = sub.add_parser("launch", help="一键启动检查与冒烟测试")
+    launch.add_argument("--model", default=None)
+    launch.add_argument("--num-ctx", type=int, default=8192)
+    launch.set_defaults(func=cmd_launch)
+
+    guard_cmd = sub.add_parser("guard", help="运行时守护监控")
+    guard_cmd.add_argument("--seconds", type=int, default=60)
+    guard_cmd.add_argument("--interval", type=int, default=5)
+    guard_cmd.set_defaults(func=cmd_guard)
+
+    route = sub.add_parser("route", help="智能路由：本地优先，云端兜底")
+    route.add_argument("--prompt", required=True)
+    route.add_argument("--model", required=True)
+    route.add_argument("--num-ctx", type=int, default=8192)
+    route.add_argument("--privacy", action="store_true", help="隐私模式：永不上云")
+    route.set_defaults(func=cmd_route)
 
     cloud_test = sub.add_parser("cloud-test", help="测试 OpenCSG 平台模型调用")
     cloud_test.add_argument("--prompt", default="用一句话介绍本地大模型推理的优势。")
