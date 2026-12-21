@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import backends, cloud, diagnose as diag, gguf, hardware, ollama_client, report as report_mod, web
+from . import backends, cloud, diagnose as diag, gguf, hardware, history, ollama_client, openai_bench, recommend as recommend_mod, report as report_mod, web
 
 
 def _print_json(data: dict) -> None:
@@ -62,6 +62,9 @@ def cmd_bench(args) -> int:
         eval_tokens_per_sec=bench.eval_tokens_per_sec,
     )
     _print_json({"bench": bench.to_dict(), "diagnosis": diagnosis.to_dict()})
+    history.record("bench", {"model": args.model, "num_ctx": args.num_ctx,
+                             "eval_tokens_per_sec": bench.eval_tokens_per_sec,
+                             "cpu_offload_ratio": bench.cpu_offload_ratio})
 
     if args.explain:
         try:
@@ -166,6 +169,7 @@ def cmd_sweep(args) -> int:
     if best:
         print(f"\n最优配置：num_ctx={best['num_ctx']}（{best['eval_tokens_per_sec']:.2f} tok/s）")
         print(f"固化运行：python -m localpilot optimize --model {args.model} --num-ctx {best['num_ctx']} --apply")
+    history.record("sweep", {"model": args.model, "rows": rows, "best": best})
     _print_json({"sweep": rows, "best": best})
     return 0 if rows else 1
 
@@ -210,6 +214,51 @@ def cmd_gguf(args) -> int:
               f"（KV Cache 约 {result['kv_kib_per_token']:.0f} KiB/token）")
         print("llama.cpp 启动示例：llama-server -m "
               f"\"{args.file}\" -c {result['recommended_num_ctx']} -ngl 99")
+    return 0
+
+
+def cmd_bench_openai(args) -> int:
+    """压测 OpenAI 兼容后端（LM Studio / llama.cpp / vLLM）。"""
+    try:
+        result = openai_bench.bench_openai(args.base_url, args.model, num_predict=args.num_predict)
+    except openai_bench.BenchError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    history.record("bench-openai", result)
+    _print_json(result)
+    print(f"\n首 token 延迟 {result['ttft_seconds']}s，生成 {result['eval_tokens_per_sec']} tok/s")
+    return 0
+
+
+def cmd_recommend(_args) -> int:
+    """按显存推荐可跑的模型规模与量化。"""
+    gpus = hardware.detect_gpus()
+    if not gpus:
+        print("未检测到 NVIDIA 显卡。", file=sys.stderr)
+        return 1
+    gpu = gpus[0]
+    rows = recommend_mod.recommend(gpu.vram_total_mib, others_mib=max(gpu.vram_used_mib, 1024))
+    print(f"{gpu.name}（{gpu.vram_total_mib} MiB）可跑模型（预留 KV Cache 与其他程序）：")
+    for row in rows:
+        mark = "✓" if row["fits"] else "✗"
+        detail = f"最高 {row['best_quant']}，权重约 {row['weights_gib']} GiB" if row["fits"] else f"最低 Q3_K_M 也需约 {row['weights_gib']} GiB"
+        print(f"  {mark} {row['params_b']}B  {detail}")
+    _print_json({"gpu": gpu.name, "vram_total_mib": gpu.vram_total_mib, "recommend": rows})
+    return 0
+
+
+def cmd_history(args) -> int:
+    entries = history.load(limit=args.limit)
+    if not entries:
+        print("暂无压测历史，先跑一次 bench 或 sweep。")
+        return 0
+    for entry in entries:
+        if entry["kind"] == "sweep" and entry.get("best"):
+            print(f"{entry['time']}  sweep {entry.get('model','')}  最优 ctx={entry['best']['num_ctx']} "
+                  f"{entry['best']['eval_tokens_per_sec']} tok/s")
+        else:
+            print(f"{entry['time']}  {entry['kind']} {entry.get('model','')}  "
+                  f"ctx={entry.get('num_ctx','-')}  {entry.get('eval_tokens_per_sec','-')} tok/s")
     return 0
 
 
@@ -267,6 +316,18 @@ def main(argv: list[str] | None = None) -> int:
     gguf_cmd = sub.add_parser("gguf", help="解析 GGUF 文件并推荐上下文")
     gguf_cmd.add_argument("--file", required=True)
     gguf_cmd.set_defaults(func=cmd_gguf)
+
+    bench_oa = sub.add_parser("bench-openai", help="压测 LM Studio/llama.cpp/vLLM（OpenAI 兼容）")
+    bench_oa.add_argument("--base-url", required=True, help="如 http://127.0.0.1:1234")
+    bench_oa.add_argument("--model", required=True)
+    bench_oa.add_argument("--num-predict", type=int, default=128)
+    bench_oa.set_defaults(func=cmd_bench_openai)
+
+    sub.add_parser("recommend", help="按显存推荐模型规模与量化").set_defaults(func=cmd_recommend)
+
+    hist = sub.add_parser("history", help="查看压测历史")
+    hist.add_argument("--limit", type=int, default=20)
+    hist.set_defaults(func=cmd_history)
 
     cloud_test = sub.add_parser("cloud-test", help="测试 OpenCSG 平台模型调用")
     cloud_test.add_argument("--prompt", default="用一句话介绍本地大模型推理的优势。")
