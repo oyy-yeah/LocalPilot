@@ -376,6 +376,90 @@ def cmd_route(args) -> int:
     return 0
 
 
+def cmd_setup(args) -> int:
+    """首次运行一条命令：检测 → 画像 → 推荐 → 扫描 → 固化 → 冒烟。"""
+    steps = ["硬件检测", "能力画像", "模型推荐", "多档扫描", "固化配置", "冒烟测试"]
+    def step(i):
+        print(f"\n[{i}/{len(steps)}] {steps[i-1]} …")
+    step(1)
+    gpus = hardware.detect_gpus()
+    if not gpus:
+        print("未检测到 NVIDIA 显卡，无法继续。", file=sys.stderr)
+        return 1
+    gpu = gpus[0]
+    print(f"  {gpu.name}，显存 {gpu.vram_total_mib} MiB")
+    step(2)
+    prof = profile_mod.gpu_profile(gpu.name, gpu.vram_total_mib)
+    print(f"  {prof['tier']}｜适合：{prof['suitable']}")
+    step(3)
+    rows = recommend_mod.recommend(gpu.vram_total_mib, others_mib=max(gpu.vram_used_mib, 1024))
+    fits = [r for r in rows if r["fits"]]
+    if fits:
+        top = fits[-1]
+        print(f"  这张卡最高可跑 {top['params_b']}B {top['best_quant']}")
+    found = backends.detect_backends()
+    ollama = next((b for b in found if b["kind"] == "ollama"), None)
+    if not ollama or not ollama["models"]:
+        print("\n未检测到 Ollama 已加载模型。先拉取一个模型再重跑 setup，"
+              "或用 backends/gguf 命令走直接下载路线。")
+        return 1
+    model = args.model or ollama["models"][0]
+    print(f"  使用模型：{model}")
+    step(4)
+    sweep_rows = []
+    for ctx in (4096, 8192, 16384, 32768, 40960):
+        bench = ollama_client.benchmark(model, num_ctx=ctx, num_predict=64)
+        sweep_rows.append({"num_ctx": ctx, "eval_tokens_per_sec": bench.eval_tokens_per_sec,
+                           "cpu_offload_ratio": bench.cpu_offload_ratio})
+        print(f"  ctx={ctx:<6} {bench.eval_tokens_per_sec:>6.2f} tok/s  "
+              f"卸载 {round((bench.cpu_offload_ratio or 0) * 100)}%")
+    best = pick_best(sweep_rows)
+    history.record("sweep", {"model": model, "rows": sweep_rows, "best": best})
+    print(f"  最优上下文：{best['num_ctx']}")
+    step(5)
+    variant = args.new_model
+    try:
+        ollama_client.create_variant(variant, model, best["num_ctx"])
+        print(f"  已固化变体 {variant}（num_ctx={best['num_ctx']}）")
+    except Exception as exc:
+        print(f"  固化失败：{exc}，可稍后用 optimize --apply 重试")
+        variant = model
+    profile_mod.export_profile(profile_mod.config_profiles(model, best["num_ctx"]))
+    print("  三档配置已导出 localpilot-profile.json")
+    step(6)
+    bench = ollama_client.benchmark(variant, num_ctx=best["num_ctx"], num_predict=32,
+                                    prompt="用一句话打招呼。")
+    print(f"  冒烟通过 ✓ {bench.eval_tokens_per_sec} tok/s")
+    print(f"\n全部完成。日常使用：ollama run {variant}，或打开仪表盘 python -m localpilot serve")
+    return 0
+
+
+def cmd_drift(args) -> int:
+    """配置漂移检测：当前速度 vs 历史基线，偏差过大提示重新固化。"""
+    entries = [e for e in history.load(limit=200)
+               if e.get("kind") == "bench" and e.get("model") == args.model
+               and e.get("num_ctx") == args.num_ctx]
+    bench = ollama_client.benchmark(args.model, num_ctx=args.num_ctx, num_predict=64)
+    current = bench.eval_tokens_per_sec
+    history.record("bench", {"model": args.model, "num_ctx": args.num_ctx,
+                             "eval_tokens_per_sec": current,
+                             "cpu_offload_ratio": bench.cpu_offload_ratio})
+    if not entries:
+        print(f"当前 {current} tok/s，已记录为基线。以后运行 drift 即可对比。")
+        return 0
+    baseline = max(e["eval_tokens_per_sec"] for e in entries)
+    delta = (current - baseline) / baseline * 100 if baseline else 0
+    print(f"历史最佳 {baseline} tok/s（{len(entries)} 条记录），当前 {current} tok/s，偏差 {delta:+.1f}%")
+    if delta <= -10:
+        print("⚠ 配置已漂移：速度下降超过 10%，可能因驱动/CUDA/模型更新或后台占用。"
+              "建议重跑 sweep 重新固化，并用 guard 检查温度与显存。")
+    elif delta >= 10:
+        print("速度提升超过 10%，可以尝试升一档上下文（sweep 验证）。")
+    else:
+        print("✓ 配置稳定，无明显漂移。")
+    return 0
+
+
 def cmd_cloud_test(args) -> int:
     try:
         result = cloud.chat(args.prompt)
@@ -473,6 +557,16 @@ def main(argv: list[str] | None = None) -> int:
     route.add_argument("--num-ctx", type=int, default=8192)
     route.add_argument("--privacy", action="store_true", help="隐私模式：永不上云")
     route.set_defaults(func=cmd_route)
+
+    setup = sub.add_parser("setup", help="首次运行一条命令全流程")
+    setup.add_argument("--model", default=None)
+    setup.add_argument("--new-model", default="localpilot-qwen3")
+    setup.set_defaults(func=cmd_setup)
+
+    drift = sub.add_parser("drift", help="配置漂移检测")
+    drift.add_argument("--model", required=True)
+    drift.add_argument("--num-ctx", type=int, default=8192)
+    drift.set_defaults(func=cmd_drift)
 
     cloud_test = sub.add_parser("cloud-test", help="测试 OpenCSG 平台模型调用")
     cloud_test.add_argument("--prompt", default="用一句话介绍本地大模型推理的优势。")
