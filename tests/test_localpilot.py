@@ -1,0 +1,100 @@
+"""LocalPilot 单元测试：python -m unittest discover -s tests -v"""
+import unittest
+
+from localpilot.diagnose import diagnose, recommend_num_ctx, render_modelfile
+from localpilot.hardware import parse_nvidia_smi_csv
+
+GIB = 1024**3
+
+
+class TestHardwareParse(unittest.TestCase):
+    def test_parse_4060(self):
+        text = "NVIDIA GeForce RTX 4060 Laptop GPU, 8188, 7297, 42, 61, 58.20"
+        gpus = parse_nvidia_smi_csv(text)
+        self.assertEqual(len(gpus), 1)
+        self.assertEqual(gpus[0].vram_total_mib, 8188)
+        self.assertEqual(gpus[0].vram_used_mib, 7297)
+        self.assertEqual(gpus[0].vram_free_mib, 891)
+
+
+class TestDiagnose(unittest.TestCase):
+    def test_day2_overflow_case(self):
+        """实测案例：40960 上下文，11 GiB 总占用，46% 层卸载到 CPU。"""
+        result = diagnose(
+            vram_total_mib=8188,
+            vram_used_mib=7297,
+            model_name="qwen3-8b-q4",
+            weights_bytes=int(5.03 * GIB),
+            size_bytes=int(11 * GIB),
+            size_vram_bytes=int(11 * 0.54 * GIB),
+            num_ctx=40960,
+            eval_tokens_per_sec=13.11,
+        )
+        self.assertEqual(result.level, "critical")
+        self.assertAlmostEqual(result.cpu_offload_ratio, 0.46, places=2)
+        self.assertEqual(result.recommended_num_ctx, 8192)
+
+    def test_healthy_case(self):
+        result = diagnose(
+            vram_total_mib=8188,
+            vram_used_mib=6200,
+            model_name="qwen3-8b-q4",
+            weights_bytes=int(5.03 * GIB),
+            size_bytes=int(6.2 * GIB),
+            size_vram_bytes=int(6.2 * GIB),
+            num_ctx=8192,
+            eval_tokens_per_sec=43.56,
+        )
+        self.assertEqual(result.level, "ok")
+        self.assertEqual(result.cpu_offload_ratio, 0.0)
+
+    def test_recommend_ctx_budget(self):
+        kv_per_token = (11 - 5.03) * GIB / 40960
+        self.assertEqual(
+            recommend_num_ctx(
+                8188 * 1024**2,
+                5027783488,
+                kv_per_token,
+                other_used_bytes=int(1.6 * GIB),
+            ),
+            8192,
+        )
+
+    def test_16384_overflow_case(self):
+        """实测：16384 上下文 18% 层卸载，24.74 tok/s，应推荐回 8192。"""
+        result = diagnose(
+            vram_total_mib=8188,
+            vram_used_mib=7649,
+            model_name="qwen3-8b-q4",
+            weights_bytes=5027783488,
+            size_bytes=7649141717,
+            size_vram_bytes=6305150402,
+            num_ctx=16384,
+            eval_tokens_per_sec=24.74,
+        )
+        self.assertEqual(result.level, "warn")
+        self.assertEqual(result.recommended_num_ctx, 8192)
+
+    def test_8192_no_longer_recommends_16384(self):
+        """计入其他程序显存占用后，8192 健康配置不应再误推 16384。"""
+        result = diagnose(
+            vram_total_mib=8188,
+            vram_used_mib=7291,
+            model_name="qwen3-8b-q4",
+            weights_bytes=5027783488,
+            size_bytes=5988784536,
+            size_vram_bytes=5988784536,
+            num_ctx=8192,
+            eval_tokens_per_sec=43.88,
+        )
+        self.assertEqual(result.level, "ok")
+        self.assertEqual(result.recommended_num_ctx, 8192)
+
+    def test_modelfile(self):
+        text = render_modelfile("qwen3:8b", 8192)
+        self.assertIn("FROM qwen3:8b", text)
+        self.assertIn("PARAMETER num_ctx 8192", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
