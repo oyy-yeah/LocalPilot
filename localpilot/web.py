@@ -17,50 +17,104 @@ PAGE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LocalPilot · 本地推理调优 Agent</title>
 <style>
-:root{--bg:#06283d;--card:#0a3a56;--ink:#eaf6ff;--mut:#9fc6dd;--acc:#37c8f0;--warn:#ffb454;--bad:#ff7a7a;--ok:#5ee0a0}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Microsoft YaHei",sans-serif;background:linear-gradient(180deg,#041c2c,#06283d);color:var(--ink)}
-.wrap{max-width:960px;margin:0 auto;padding:28px 18px 48px}
-h1{font-size:28px;margin:0}h1 span{color:var(--acc)}.sub{color:var(--mut);margin:6px 0 22px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
-.card{background:var(--card);border:1px solid #14506f;border-radius:14px;padding:16px}
-.card h2{font-size:15px;margin:0 0 10px;color:var(--acc)}
-.big{font-size:30px;font-weight:700}.mut{color:var(--mut);font-size:13px;line-height:1.7}
-button{background:var(--acc);color:#032233;border:0;border-radius:9px;padding:9px 16px;font-weight:700;cursor:pointer}
-button:disabled{opacity:.5}select,input{background:#06283d;color:var(--ink);border:1px solid #14506f;border-radius:8px;padding:8px}
-.bar{height:10px;background:#06283d;border-radius:6px;overflow:hidden;margin:8px 0}
-.bar i{display:block;height:100%;background:var(--acc)}
-pre{white-space:pre-wrap;background:#041c2c;border-radius:10px;padding:12px;font-size:13px;line-height:1.7;overflow:auto}
+:root{--ink:#000;--near:#212121;--mut:#93939f;--border:#d9d9dd;--border-l:#e5e7eb;--snow:#fafafa;--blue:#1863dc;--purple:#9b60aa;--ok:#0a7d4f;--warn:#b25e00;--bad:#c62828}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--near);font-family:Inter,Arial,"Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;font-weight:400}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:20px 0;border-bottom:1px solid var(--border-l)}
+.logo{font-size:20px;color:var(--ink);letter-spacing:-.3px}
+.logo b{font-weight:500}
+.tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:.28px;text-transform:uppercase;color:var(--mut)}
+.hero{padding:64px 0 48px}
+.hero h1{font-family:Georgia,"Songti SC","SimSun",serif;font-size:60px;font-weight:400;line-height:1.05;letter-spacing:-1.2px;color:var(--ink);margin:12px 0 16px}
+.hero p{font-size:18px;line-height:1.4;color:var(--near);max-width:640px;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;padding-bottom:16px}
+.card{background:#fff;border:1px solid var(--border-l);border-radius:22px;padding:28px}
+.card .tag{display:block;margin-bottom:14px}
+.big{font-size:40px;letter-spacing:-.5px;color:var(--ink);line-height:1.1}
+.mut{color:var(--mut);font-size:14px;line-height:1.6}
+.bar{height:6px;background:#f2f2f2;border-radius:9999px;overflow:hidden;margin:14px 0 10px}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:9999px;transition:width .6s}
+section{padding:40px 0}
+h2.sec{font-size:32px;font-weight:400;letter-spacing:-.32px;color:var(--ink);margin:8px 0 20px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:16px 0}
+select{background:#fff;color:var(--near);border:1px solid var(--border);border-radius:9999px;padding:10px 16px;font-size:14px}
+select:focus{outline:2px solid var(--blue);border-color:var(--purple)}
+button{font-size:14px;font-weight:500;border-radius:9999px;padding:11px 22px;cursor:pointer;border:1px solid transparent;background:transparent;color:var(--ink)}
+button:hover{color:var(--blue);opacity:.85}
+button:focus{outline:2px solid var(--blue)}
+button.cta{background:var(--ink);color:#fff}
+button.cta:hover{background:var(--blue);color:#fff;opacity:1}
+button:disabled{opacity:.4;cursor:default}
+pre{white-space:pre-wrap;background:var(--snow);border:1px solid var(--border-l);border-radius:22px;padding:20px 24px;font-size:14px;line-height:1.7;color:var(--near)}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.critical{color:var(--bad)}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.band{background:linear-gradient(135deg,#17171c 0%,#2a1454 55%,#4a1d7a 100%);color:#fff;border-radius:22px;padding:44px 40px;margin:24px 0 56px}
+.band .tag{color:#c9b8e8}
+.band h2{font-family:Georgia,"Songti SC",serif;font-size:40px;font-weight:400;letter-spacing:-.8px;margin:10px 0 8px}
+.band p{color:#ddd6f3;font-size:16px;line-height:1.5;max-width:620px}
+.band button.cta{background:#fff;color:var(--ink)}
+.band button.cta:hover{background:var(--blue);color:#fff}
+.band select{background:transparent;color:#fff;border-color:#6b5a99}
+.band select option{color:#000}
+.sweep-row{display:grid;grid-template-columns:110px 1fr 170px;gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.14);font-size:14px}
+.sweep-row:last-child{border-bottom:0}
+.sweep-track{height:14px;background:rgba(255,255,255,.14);border-radius:9999px;overflow:hidden}
+.sweep-fill{height:100%;background:#fff;border-radius:9999px;transition:width .8s}
+.sweep-row.best .sweep-fill{background:#7db4ff}
+.sweep-row.best .ctx{color:#7db4ff}
+.badge{display:inline-block;background:var(--blue);color:#fff;border-radius:9999px;padding:2px 10px;font-size:12px;margin-left:8px}
+.off{color:#c9b8e8}
+footer{border-top:1px solid var(--border-l);padding:28px 0 44px}
+@media(max-width:640px){.hero h1{font-size:40px}.band{padding:32px 22px}.sweep-row{grid-template-columns:84px 1fr 130px}}
 </style></head><body><div class="wrap">
-<h1>Local<span>Pilot</span></h1>
-<p class="sub">面向消费级显卡的本地大模型推理调优 Agent · 本地检测压测 + OpenCSG 云端智能建议</p>
+<nav><div class="logo"><b>LocalPilot</b></div><div class="tag">Local Inference Tuning Agent</div></nav>
+<header class="hero">
+<span class="tag">面向消费级显卡</span>
+<h1>让本地大模型<br>跑在它该有的速度。</h1>
+<p>自动检测硬件、压测、诊断 KV Cache 溢出，一键固化最优配置；复杂问题交给 OpenCSG 云端模型解释。本地优先，云端兜底。</p>
+</header>
 <div class="grid">
- <div class="card"><h2>设备</h2><div id="sys" class="mut">检测中…</div></div>
- <div class="card"><h2>显存</h2><div id="gpu" class="mut">检测中…</div></div>
- <div class="card"><h2>本地模型</h2><div id="models" class="mut">检测中…</div></div>
+ <div class="card"><span class="tag">Device · 设备</span><div id="sys" class="mut">检测中…</div></div>
+ <div class="card"><span class="tag">VRAM · 显存</span><div id="gpu" class="mut">检测中…</div></div>
+ <div class="card"><span class="tag">Models · 本地模型</span><div id="models" class="mut">检测中…</div></div>
 </div>
-<div class="card" style="margin-top:14px"><h2>基准测试与诊断</h2>
+<section>
+<span class="tag">Benchmark · 基准测试</span>
+<h2 class="sec">压测与瓶颈诊断</h2>
+<div class="card">
 <div class="row">
  <select id="model"></select>
  <label class="mut">上下文 <select id="ctx">
   <option>2048</option><option>4096</option><option selected>8192</option>
   <option>16384</option><option>32768</option><option>40960</option></select></label>
- <button id="run">开始压测</button>
+ <button id="run" class="cta">开始压测</button>
  <button id="explain" disabled>云端智能解释</button>
 </div>
 <div id="result" class="mut">选择模型与上下文后开始压测。建议先用默认大上下文测一次，再用推荐值对比。</div>
 </div>
+</section>
+<div class="band">
+<span class="tag">Sweep · 多档扫描</span>
+<h2>一条命令，找到甜点位。</h2>
+<p>自动扫描五档上下文，比较生成速度与 CPU 卸载比例，直接给出最优配置。</p>
+<div class="row">
+ <select id="sweep-model"></select>
+ <button id="sweep-run" class="cta">开始扫描</button>
+</div>
+<div id="sweep-result"><p style="color:#c9b8e8">扫描约需 1–2 分钟，结果将以图表呈现。</p></div>
+</div>
+<footer><span class="tag">LocalPilot · 开放引力 OPC 先锋挑战赛（盐城站）参赛作品 · github.com/oyy-yeah/LocalPilot</span></footer>
 </div><script>
 const $=id=>document.getElementById(id);let last=null;
 async function load(){
  const d=await (await fetch('/api/doctor')).json();
- const s=d.system;$('sys').innerHTML=`系统：${s.os}<br>CPU 核心：${s.cpu_count} · 内存：${s.memory_gb} GB`;
+ const s=d.system;$('sys').innerHTML=`<div class="big">${s.os}</div><p class="mut">CPU 核心 ${s.cpu_count} · 内存 ${s.memory_gb} GB</p>`;
  const g=s.gpus[0];
- $('gpu').innerHTML=g?`<div class="big">${g.vram_used_mib} / ${g.vram_total_mib} MiB</div>
-  <div class="bar"><i style="width:${g.vram_used_mib/g.vram_total_mib*100}%"></i></div>${g.name}`:'未检测到 NVIDIA 显卡';
- $('models').innerHTML=d.models.length?d.models.map(m=>`${m.name}<br><span class="mut">${m.parameter_size||''} ${m.quantization||''}</span>`).join('<hr>'):'未检测到 Ollama 模型';
- $('model').innerHTML=d.models.map(m=>`<option>${m.name}</option>`).join('');
+ $('gpu').innerHTML=g?`<div class="big">${g.vram_used_mib}<span style="font-size:18px;color:var(--mut)"> / ${g.vram_total_mib} MiB</span></div>
+  <div class="bar"><i style="width:${g.vram_used_mib/g.vram_total_mib*100}%"></i></div><p class="mut">${g.name}</p>`:'未检测到 NVIDIA 显卡';
+ $('models').innerHTML=d.models.length?d.models.map(m=>`<div style="color:var(--ink)">${m.name}</div><p class="mut">${m.parameter_size||''} ${m.quantization||''}</p>`).join(''):'未检测到 Ollama 模型';
+ const opts=d.models.map(m=>`<option>${m.name}</option>`).join('');
+ $('model').innerHTML=opts;$('sweep-model').innerHTML=opts;
 }
 $('run').onclick=async()=>{
  $('run').disabled=true;$('result').textContent='压测中，模型生成需要一些时间…';
@@ -68,9 +122,9 @@ $('run').onclick=async()=>{
  const d=await (await fetch('/api/bench?'+q)).json();last=d;$('run').disabled=false;
  if(d.error){$('result').textContent=d.error;return}
  const b=d.bench,g=d.diagnosis;$('explain').disabled=false;
- $('result').innerHTML=`<div class="big">${b.eval_tokens_per_sec} tokens/s</div>
+ $('result').innerHTML=`<div class="big">${b.eval_tokens_per_sec}<span style="font-size:18px;color:var(--mut)"> tokens/s</span></div>
  <p class="mut">预填充 ${b.prompt_eval_tokens_per_sec} tokens/s · CPU 卸载 ${Math.round((b.cpu_offload_ratio||0)*100)}%</p>
- <p class="${g.level}"><b>${g.title}</b></p><pre>${g.findings.join('\\n')}\\n\\n建议：\\n${g.recommendations.join('\\n')}</pre>`;
+ <p class="${g.level}">${g.title}</p><pre>${g.findings.join('\\n')}\\n\\n建议：\\n${g.recommendations.join('\\n')}</pre>`;
 };
 $('explain').onclick=async()=>{
  $('explain').disabled=true;
@@ -78,8 +132,23 @@ $('explain').onclick=async()=>{
  const d=await r.json();$('explain').disabled=false;
  $('result').innerHTML+=`<pre>${d.error||d.content}</pre>`;
 };
+$('sweep-run').onclick=async()=>{
+ $('sweep-run').disabled=true;
+ $('sweep-result').innerHTML='<p style="color:#c9b8e8">扫描中，五档上下文逐档压测…</p>';
+ const q=new URLSearchParams({model:$('sweep-model').value});
+ const d=await (await fetch('/api/sweep?'+q)).json();$('sweep-run').disabled=false;
+ if(d.error){$('sweep-result').innerHTML=`<p>${d.error}</p>`;return}
+ const max=Math.max(...d.sweep.map(r=>r.eval_tokens_per_sec));
+ $('sweep-result').innerHTML=d.sweep.map(r=>`
+  <div class="sweep-row ${d.best&&r.num_ctx===d.best.num_ctx?'best':''}">
+   <div class="ctx">ctx ${r.num_ctx}${d.best&&r.num_ctx===d.best.num_ctx?'<span class="badge">最优</span>':''}</div>
+   <div class="sweep-track"><div class="sweep-fill" style="width:${r.eval_tokens_per_sec/max*100}%"></div></div>
+   <div>${r.eval_tokens_per_sec.toFixed(2)} tok/s <span class="off">· 卸载 ${Math.round((r.cpu_offload_ratio||0)*100)}%</span></div>
+  </div>`).join('')+(d.best?`<p style="margin-top:18px">最优配置 num_ctx=${d.best.num_ctx}，固化运行：<br><code>python -m localpilot optimize --model ${$('sweep-model').value} --num-ctx ${d.best.num_ctx} --apply</code></p>`:'');
+};
 load();
-</script></body></html>"""
+</script></body></html>
+"""
 
 
 def _doctor() -> dict:
@@ -111,6 +180,23 @@ def _bench(model: str, num_ctx: int) -> dict:
     return {"bench": bench.to_dict(), "diagnosis": diagnosis.to_dict()}
 
 
+def _sweep(model: str) -> dict:
+    rows = []
+    for ctx in (4096, 8192, 16384, 32768, 40960):
+        bench = ollama_client.benchmark(model, num_ctx=ctx, num_predict=64)
+        rows.append({
+            "num_ctx": ctx,
+            "eval_tokens_per_sec": bench.eval_tokens_per_sec,
+            "cpu_offload_ratio": bench.cpu_offload_ratio,
+        })
+    full_gpu = [r for r in rows if (r["cpu_offload_ratio"] or 0) == 0]
+    pool = full_gpu or rows
+    fastest = max(r["eval_tokens_per_sec"] or 0 for r in pool)
+    near = [r for r in pool if (r["eval_tokens_per_sec"] or 0) >= fastest * 0.95]
+    best = max(near, key=lambda r: r["num_ctx"]) if near else None
+    return {"sweep": rows, "best": best}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send_json(self, data: dict, status: int = 200) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -140,6 +226,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._send_json({"error": "缺少 model 参数"}, 400)
                 else:
                     self._send_json(_bench(model, num_ctx))
+            elif parsed.path == "/api/sweep":
+                query = parse_qs(parsed.query)
+                model = (query.get("model") or [""])[0]
+                if not model:
+                    self._send_json({"error": "缺少 model 参数"}, 400)
+                else:
+                    self._send_json(_sweep(model))
             else:
                 self._send_json({"error": "not found"}, 404)
         except Exception as exc:  # 界面层兜底，错误以 JSON 返回
