@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import backends, cloud, diagnose as diag, gguf, hardware, history, ollama_client, openai_bench, recommend as recommend_mod, report as report_mod, web
+from . import backends, cloud, diagnose as diag, gguf, hardware, history, ollama_client, openai_bench, profile as profile_mod, recommend as recommend_mod, report as report_mod, web
 
 
 def _print_json(data: dict) -> None:
@@ -262,6 +262,61 @@ def cmd_history(args) -> int:
     return 0
 
 
+def cmd_profile(_args) -> int:
+    """硬件画像 + 显存账本。"""
+    gpus = hardware.detect_gpus()
+    if not gpus:
+        print("未检测到 NVIDIA 显卡。", file=sys.stderr)
+        return 1
+    gpu = gpus[0]
+    prof = profile_mod.gpu_profile(gpu.name, gpu.vram_total_mib)
+    ledger = profile_mod.vram_ledger(gpu.vram_total_mib, gpu.vram_used_mib, None, 8192, None)
+    print(f"{prof['name']}｜{prof['tier']}｜显存 {gpu.vram_total_mib} MiB"
+          + (f"｜带宽约 {prof['bandwidth_gb_s']} GB/s" if prof["bandwidth_gb_s"] else ""))
+    print(f"适合：{prof['suitable']}")
+    if prof["decode_ceiling_note"]:
+        print(prof["decode_ceiling_note"])
+    print(f"显存账本：已用 {gpu.vram_used_mib} / {gpu.vram_total_mib} MiB"
+          f"（{ledger['usage_percent']}%），空闲 {ledger['free_mib']} MiB")
+    _print_json({"profile": prof, "ledger": ledger})
+    return 0
+
+
+def cmd_predict(args) -> int:
+    """KV Cache 溢出预测：运行前判断给定上下文/并发是否溢出。"""
+    try:
+        info = gguf.parse_gguf(args.file)
+    except gguf.GGUFError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    if not info.kv_bytes_per_token:
+        print("无法从文件头估算 KV Cache（缺层数/KV 头数元数据）。", file=sys.stderr)
+        return 1
+    gpus = hardware.detect_gpus()
+    if not gpus:
+        print("未检测到 NVIDIA 显卡。", file=sys.stderr)
+        return 1
+    gpu = gpus[0]
+    result = profile_mod.predict_overflow(
+        gpu.vram_total_mib, max(gpu.vram_used_mib - 512, 0),
+        info.file_size_bytes, info.kv_bytes_per_token, args.num_ctx, args.concurrency)
+    _print_json(result)
+    mark = {"safe": "✓ 安全", "risky": "⚠ 有风险", "overflow": "✗ 必然溢出"}[result["level"]]
+    print(f"\n{mark}：权重 {result['weights_mib']} MiB + KV {result['kv_needed_mib']} MiB，"
+          f"预算 {result['budget_mib']} MiB，余量 {result['headroom_mib']} MiB")
+    print(result["advice"])
+    return 0
+
+
+def cmd_profiles(args) -> int:
+    """生成三档配置并导出 JSON，可分享复现。"""
+    data = profile_mod.config_profiles(args.model, args.num_ctx)
+    path = profile_mod.export_profile(data, args.output)
+    _print_json(data)
+    print(f"\n配置档位已导出 {path}，可分享给同显卡用户直接复现。")
+    return 0
+
+
 def cmd_cloud_test(args) -> int:
     try:
         result = cloud.chat(args.prompt)
@@ -328,6 +383,20 @@ def main(argv: list[str] | None = None) -> int:
     hist = sub.add_parser("history", help="查看压测历史")
     hist.add_argument("--limit", type=int, default=20)
     hist.set_defaults(func=cmd_history)
+
+    sub.add_parser("profile", help="硬件画像与显存账本").set_defaults(func=cmd_profile)
+
+    predict = sub.add_parser("predict", help="KV Cache 溢出预测（运行前）")
+    predict.add_argument("--file", required=True, help="GGUF 模型文件路径")
+    predict.add_argument("--num-ctx", type=int, default=8192)
+    predict.add_argument("--concurrency", type=int, default=1)
+    predict.set_defaults(func=cmd_predict)
+
+    profiles = sub.add_parser("profiles", help="生成三档配置并导出 JSON")
+    profiles.add_argument("--model", required=True)
+    profiles.add_argument("--num-ctx", type=int, default=8192)
+    profiles.add_argument("--output", default="localpilot-profile.json")
+    profiles.set_defaults(func=cmd_profiles)
 
     cloud_test = sub.add_parser("cloud-test", help="测试 OpenCSG 平台模型调用")
     cloud_test.add_argument("--prompt", default="用一句话介绍本地大模型推理的优势。")
