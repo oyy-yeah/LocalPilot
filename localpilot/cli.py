@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import cloud, diagnose as diag, hardware, ollama_client, report as report_mod, web
+from . import backends, cloud, diagnose as diag, gguf, hardware, ollama_client, report as report_mod, web
 
 
 def _print_json(data: dict) -> None:
@@ -170,6 +170,49 @@ def cmd_sweep(args) -> int:
     return 0 if rows else 1
 
 
+def cmd_backends(_args) -> int:
+    """检测所有本地推理后端与 GGUF 模型文件。"""
+    found = backends.detect_backends()
+    if found:
+        for item in found:
+            print(f"{item['name']}（{item['base']}）：{len(item['models'])} 个模型")
+            for model in item["models"]:
+                print(f"  {model}")
+    else:
+        print("未检测到运行中的推理后端（Ollama / LM Studio / llama.cpp / vLLM）。")
+    files = backends.find_gguf_files()
+    if files:
+        print(f"\n发现 {len(files)} 个 GGUF 模型文件：")
+        for path in files:
+            print(f"  {path}（{path.stat().st_size / 1024**3:.2f} GiB）")
+        print("用 gguf 命令分析单个文件：python -m localpilot gguf --file <路径>")
+    _print_json({"backends": found, "gguf_files": [str(p) for p in files]})
+    return 0
+
+
+def cmd_gguf(args) -> int:
+    """解析 GGUF 文件头，估算 KV Cache 并推荐上下文（无需运行模型）。"""
+    try:
+        info = gguf.parse_gguf(args.file)
+    except gguf.GGUFError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    result = info.to_dict()
+    gpus = hardware.detect_gpus()
+    if gpus:
+        gpu = gpus[0]
+        others = max(gpu.vram_used_mib - 512, 0)
+        result["vram_total_mib"] = gpu.vram_total_mib
+        result["recommended_num_ctx"] = info.recommend_ctx(gpu.vram_total_mib, others)
+    _print_json(result)
+    if result.get("recommended_num_ctx"):
+        print(f"\n在 {result['vram_total_mib']} MiB 显存上推荐上下文 {result['recommended_num_ctx']}"
+              f"（KV Cache 约 {result['kv_kib_per_token']:.0f} KiB/token）")
+        print("llama.cpp 启动示例：llama-server -m "
+              f"\"{args.file}\" -c {result['recommended_num_ctx']} -ngl 99")
+    return 0
+
+
 def cmd_cloud_test(args) -> int:
     try:
         result = cloud.chat(args.prompt)
@@ -218,6 +261,12 @@ def main(argv: list[str] | None = None) -> int:
     sweep.add_argument("--contexts", default="4096,8192,16384,32768,40960")
     sweep.add_argument("--num-predict", type=int, default=64)
     sweep.set_defaults(func=cmd_sweep)
+
+    sub.add_parser("backends", help="检测 Ollama/LM Studio/llama.cpp/vLLM 与 GGUF 文件").set_defaults(func=cmd_backends)
+
+    gguf_cmd = sub.add_parser("gguf", help="解析 GGUF 文件并推荐上下文")
+    gguf_cmd.add_argument("--file", required=True)
+    gguf_cmd.set_defaults(func=cmd_gguf)
 
     cloud_test = sub.add_parser("cloud-test", help="测试 OpenCSG 平台模型调用")
     cloud_test.add_argument("--prompt", default="用一句话介绍本地大模型推理的优势。")
