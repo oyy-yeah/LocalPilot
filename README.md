@@ -26,6 +26,7 @@ python -m localpilot doctor
 python -m localpilot bench --model modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M --num-ctx 40960
 python -m localpilot bench --model modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M --num-ctx 8192 --report
 python -m localpilot optimize --model modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M --apply
+python -m localpilot sweep --model modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M
 python -m localpilot serve --port 8765
 ```
 
@@ -65,3 +66,6 @@ localpilot/
 
 部署形态：本地 Agent 负责硬件检测与压测；Web 界面可部署到服务器提供演示入口，云端模型功能在服务器侧调用。
 
+## 参赛信息
+
+开放引力 OPC 先锋挑战赛（盐城站）。原有基础：本地推理实测与诊断经验；赛期新增：本项目全部功能。

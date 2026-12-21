@@ -132,6 +132,44 @@ def cmd_optimize(args) -> int:
     return 0
 
 
+def pick_best(rows: list[dict]) -> dict | None:
+    """从 sweep 结果中选最优配置：优先 100% GPU 中最快的，其次整体最快。"""
+    if not rows:
+        return None
+    full_gpu = [r for r in rows if (r.get("cpu_offload_ratio") or 0) == 0]
+    pool = full_gpu or rows
+    fastest = max(r.get("eval_tokens_per_sec") or 0 for r in pool)
+    # 速度在最快 95% 以内时，优先更大的上下文（更实用）
+    near = [r for r in pool if (r.get("eval_tokens_per_sec") or 0) >= fastest * 0.95]
+    return max(near, key=lambda r: r.get("num_ctx") or 0)
+
+
+def cmd_sweep(args) -> int:
+    """多档上下文自动扫描，找出速度与显存的最佳平衡点。"""
+    contexts = [int(c) for c in args.contexts.split(",") if c.strip()]
+    rows = []
+    for ctx in contexts:
+        try:
+            bench = ollama_client.benchmark(args.model, num_ctx=ctx, num_predict=args.num_predict)
+        except ollama_client.OllamaError as exc:
+            print(f"num_ctx={ctx} 压测失败：{exc}", file=sys.stderr)
+            continue
+        row = {
+            "num_ctx": ctx,
+            "eval_tokens_per_sec": bench.eval_tokens_per_sec,
+            "cpu_offload_ratio": bench.cpu_offload_ratio,
+        }
+        rows.append(row)
+        offload = f"{bench.cpu_offload_ratio:.0%}" if bench.cpu_offload_ratio is not None else "?"
+        print(f"num_ctx={ctx:<6} {bench.eval_tokens_per_sec:>6.2f} tok/s  CPU卸载 {offload}")
+    best = pick_best(rows)
+    if best:
+        print(f"\n最优配置：num_ctx={best['num_ctx']}（{best['eval_tokens_per_sec']:.2f} tok/s）")
+        print(f"固化运行：python -m localpilot optimize --model {args.model} --num-ctx {best['num_ctx']} --apply")
+    _print_json({"sweep": rows, "best": best})
+    return 0 if rows else 1
+
+
 def cmd_cloud_test(args) -> int:
     try:
         result = cloud.chat(args.prompt)
@@ -174,6 +212,12 @@ def main(argv: list[str] | None = None) -> int:
     optimize.add_argument("--new-model", default="localpilot-qwen3")
     optimize.add_argument("--apply", action="store_true", help="直接创建优化变体模型")
     optimize.set_defaults(func=cmd_optimize)
+
+    sweep = sub.add_parser("sweep", help="多档上下文自动扫描，找最优配置")
+    sweep.add_argument("--model", required=True)
+    sweep.add_argument("--contexts", default="4096,8192,16384,32768,40960")
+    sweep.add_argument("--num-predict", type=int, default=64)
+    sweep.set_defaults(func=cmd_sweep)
 
     cloud_test = sub.add_parser("cloud-test", help="测试 OpenCSG 平台模型调用")
     cloud_test.add_argument("--prompt", default="用一句话介绍本地大模型推理的优势。")
