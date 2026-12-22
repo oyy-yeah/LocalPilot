@@ -114,7 +114,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <div class="cell"><span class="tag">VRAM · 显存</span><span class="idx">02</span><div id="gpu"></div></div>
  <div class="cell"><span class="tag">Models · 本地模型</span><span class="idx">03</span><div id="models"></div></div>
  <div class="cell"><span class="tag">Backends · 推理后端</span><span class="idx">04</span><div id="backends"></div></div>
-<section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>它能做什么</h2></div>
+</div><section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>它能做什么</h2></div>
 <div class="feat-grid" id="feat-grid-home"></div></section></div>
 <div class="view" id="view-bench" hidden><section>
 <div class="sec-head"><span class="no">/ 01</span><h2>压测与诊断</h2></div>
@@ -127,7 +127,6 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <button id="explain" class="magnetic" disabled>云端智能解释</button>
 </div>
 <div id="result" class="mut">选择模型与上下文后开始压测。建议先用默认大上下文测一次，再用推荐值对比。</div>
-</section>
 </section></div><div class="view" id="view-sweep" hidden><section>
 <div class="sec-head"><span class="no">/ 02</span><h2>多档扫描</h2></div>
 <div class="row">
@@ -136,7 +135,6 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <span class="mut">五档上下文 · 速度与 CPU 卸载对比 · 约 1–2 分钟</span>
 </div>
 <div id="sweep-result"><p class="mut">扫描结果将以图表呈现，最优档位自动标记。</p></div>
-</section>
 </section></div>
 <div class="view" id="view-features" hidden><section>
 <div class="sec-head"><span class="no">/ 03</span><h2>全部功能</h2></div>
