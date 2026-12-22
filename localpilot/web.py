@@ -194,7 +194,7 @@ function countUp(el,target,dec=2){const t0=performance.now(),dur=1100;
  requestAnimationFrame(step)}
 async function load(){
  const d=await (await fetch('api/doctor')).json();
- const s=d.system;$('sys').innerHTML=`<div class="big">${s.os}</div><p class="mut">CPU 核心 ${s.cpu_count} · 内存 ${s.memory_gb} GB</p>`;
+ const s=d.system;$('sys').innerHTML=`<div class="big">${s.os}</div><p class="mut">CPU 核心 ${s.cpu_count??'—'} · 内存 ${s.memory_gb??'—'} GB</p>`;
  const g=s.gpus[0];
  $('gpu').innerHTML=g?`<div class="big"><span id="vram-n">0</span><span style="font-size:16px;color:var(--mut)"> / ${g.vram_total_mib} MiB</span></div>
   <div class="bar"><i id="vram-bar"></i></div><p class="mut">${g.name}</p>`:'<div class="big">—</div><p class="mut">未检测到 NVIDIA 显卡</p>';
@@ -226,9 +226,9 @@ $('run').onclick=async()=>{
   return `<div class="metric ${cls}"><div class="m-head"><span class="m-name">${r.name}</span><span class="m-val">${r.mib} MiB · ${p.toFixed(1)}% · ${r.kind}</span></div><div class="m-track"><div class="m-fill" data-w="${p}"></div></div></div>`;}).join('');
  $('result').innerHTML=`<div class="result-num"><span id="speed-n">0</span><small> 字/秒</small></div>
  <p style="font-size:20px;font-weight:600;margin:18px 0 8px">${verdict}</p>`
- +metric('打字速度',`${m.speed} / 这台电脑最多约 ${m.speed_ceiling} 字每秒`,speedPct,
+ +metric('打字速度',`${m.speed??'—'} / 这台电脑最多约 ${m.speed_ceiling??'—'} 字每秒`,speedPct,
    speedPct>=75?'已经接近这台电脑的上限了。':'离上限还有距离，多半是显存不够用。',lvl(speedPct))
- +metric('显存占用',`${m.vram_used_mib} / ${m.vram_total_mib} MiB`,vramPct,
+ +metric('显存占用',`${m.vram_used_mib??'—'} / ${m.vram_total_mib??'—'} MiB`,vramPct,
    vramPct>=92?'快满了。再开别的软件，或者把记忆调长，就容易卡。':vramPct>=85?'已经用了九成。日常够用，但别再往里塞了。':'还有余量，日常使用够了。',vramPct>=92?'bad-m':vramPct>=85?'warn-m':'good')
  +metric('显卡在干活的比例',`${Math.round(gpuPct)}%`,gpuPct,
    gpuPct>=99?'模型全部住在显卡里，这是最快的状态。':'有一部分被挤到内存里慢慢算，这是变慢的主因。',lvl(gpuPct))
@@ -303,32 +303,36 @@ function route(){
 $('predict-run').onclick=async()=>{
  const d=await (await fetch('api/predict?num_ctx='+$('predict-ctx').value)).json();
  const mark={safe:'✓ 安全',risky:'⚠ 有风险',overflow:'✗ 必然溢出'}[d.level];
- $('predict-result').textContent=mark+' · 余量 '+d.headroom_mib+' MiB';
+ $('predict-result').textContent=d.error||(mark?mark+' · 余量 '+d.headroom_mib+' MiB':'暂时读不到');
 };
 $('quant-run').onclick=async()=>{
  $('quant-run').disabled=true;$('quant-run').innerHTML='<span class="spin"></span>对比中…';
  const d=await (await fetch('api/quant')).json();
  $('quant-run').disabled=false;$('quant-run').textContent='同题对比';
+ if(d.error||!d.rows||!d.rows.length){$('quant-result').innerHTML='<p class="mut">'+(d.error||'暂时读不到')+'</p>';return}
  const max=Math.max(...d.rows.map(r=>r.speed));
  $('quant-result').innerHTML=d.rows.map((r,i)=>`
   <div class="metric" style="padding:36px 0">
    <div class="m-head"><span style="font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.03em">${r.model}</span><span class="m-val">显卡 ${r.gpu}% · 记忆 8192 字</span></div>
    <div class="result-num" style="font-size:clamp(56px,8vw,110px);margin:14px 0">${r.speed}<small> 字/秒</small></div>
    <div class="m-track" style="height:14px"><div class="m-fill" style="width:0" data-w="${r.speed/max*100}"></div></div>
-   <div class="m-head" style="margin-top:14px"><span class="m-val">显存 ${r.vram_mib} / ${d.vram_total_mib} MiB</span><span class="m-val">权重 ${r.weights_gib} GiB</span></div>
-   <div class="m-track"><div class="m-fill" style="width:0;background:${r.gpu>=99?'var(--ink)':'var(--warn)'}" data-w="${r.vram_mib/d.vram_total_mib*100}"></div></div>
+   <div class="m-head" style="margin-top:14px"><span class="m-val">显存 ${r.vram_mib??'—'} / ${d.vram_total_mib??'—'} MiB</span><span class="m-val">权重 ${r.weights_gib} GiB</span></div>
+   <div class="m-track"><div class="m-fill" style="width:0;background:${r.gpu>=99?'var(--ink)':'var(--warn)'}" data-w="${d.vram_total_mib?(r.vram_mib||0)/d.vram_total_mib*100:0}"></div></div>
   </div>`).join('')
   +(d.rows.length>1?`<p class="mut" style="margin-top:20px">慢了 ${Math.round((1-d.rows[1].speed/d.rows[0].speed)*100)}% · 多占 ${(d.rows[1].weights_gib-d.rows[0].weights_gib).toFixed(2)} GiB</p>`:'');
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#quant-result .m-fill')
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 (async()=>{const d=await (await fetch('api/recommend')).json();
+ if(!d.rows){$('recommend-result').innerHTML='<p class="mut">暂时读不到</p>';return}
  $('recommend-result').innerHTML=d.rows.map((r,i)=>`<div class="metric"><div class="m-head"><span class="m-name"><span class="tag" style="margin-right:14px">0${i+1}</span>${r.params_b}B${r.params_b===8?'<span class="badge">适合</span>':''}</span><span class="m-val">${r.fits?r.best_quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div><div class="m-track"><div class="m-fill" style="width:${r.fits?Math.min(r.weights_gib/8*100,100):100}%;${r.fits?'':'background:var(--line)'}"></div></div></div>`).join('');})();
 (async()=>{const d=await (await fetch('api/models')).json();
+ if(!d.models){$('models-result').innerHTML='<p class="mut">暂时读不到</p>';return}
  $('models-result').innerHTML=d.models.map(m=>`<div class="metric"><div class="m-head"><span class="m-name" style="font-size:20px">${m.name}${m.fits?'<span class="badge">装得下</span>':''}</span><span class="m-val">${m.params} · ${m.quant} · ${m.weights_gib} GiB</span></div><div class="m-head" style="margin-top:8px"><span class="mut">${m.note}</span><a href="${m.url}" target="_blank" rel="noopener" style="color:var(--accent);font-size:14px">官网 →</a></div></div>`).join('');})();
 async function loadProfiles(rec){
  const el=$('profile-cards');if(!el)return;
  const d=await (await fetch('api/profiles?'+new URLSearchParams({model:$('model').value,recommended_ctx:rec}))).json();
+ if(!d.profiles){el.innerHTML='<p class="mut">暂时读不到</p>';return}
  el.innerHTML='<p style="font-size:17px;font-weight:600;margin:28px 0 4px">三档配置</p><p class="mut">点一档，立刻切换</p>'
   +Object.entries(d.profiles).map(([name,cfg])=>`<div class="metric"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">记忆 ${cfg.num_ctx} 字</span></div><div class="row" style="margin-top:10px"><button class="profile-apply" data-name="${name}" data-ctx="${cfg.num_ctx}">切换到这一档</button><span class="mut" id="profile-state-${name}"></span></div></div>`).join('');
  el.querySelectorAll('.profile-apply').forEach(btn=>btn.onclick=async()=>{
@@ -344,7 +348,7 @@ addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMa
 let machineLoaded=false;
 async function loadMachine(force){
  if(machineLoaded&&!force)return;machineLoaded=true;
- const cached=localStorage.getItem('localpilot-machine');
+ const cached=localStorage.getItem('localpilot-machine-v2');
  if(cached&&!force){
   const {html,at}=JSON.parse(cached);
   $('machine-body').innerHTML=html+`<div class="row"><span class="mut">缓存于 ${new Date(at).toLocaleString()}</span><button id="machine-refresh">重新扫描</button></div>`;
@@ -360,9 +364,10 @@ async function loadMachine(force){
   <div class="cell"><span class="tag">GPU · 显卡</span><div class="big" style="font-size:26px;margin:52px 0 6px">${g.name||'—'}</div><p class="mut">显存 ${g.vram_total_mib||'—'} MiB</p></div>
   <div class="cell"><span class="tag">State · 当前状态</span><div class="big">${g.temperature_c??'—'}°C</div><p class="mut">功耗 ${g.power_w??'—'} W · 利用率 ${(g.utilization_pct??g.util_percent)??'—'}%</p></div></div>`;
  html+=`<h3 style="font-size:26px;margin:64px 0 6px">显存</h3>`
-  +bar('已用',`${g.vram_used_mib} / ${g.vram_total_mib} MiB`,g.vram_used_mib/g.vram_total_mib*100,'warn-m')
-  +bar('空闲',`${g.vram_free_mib} MiB`,g.vram_free_mib/g.vram_total_mib*100,'good')
-  +bar('利用率',`${(g.utilization_pct??g.util_percent)}%`,(g.utilization_pct??g.util_percent)||0);
+  +(g.vram_total_mib?bar('已用',`${g.vram_used_mib??'—'} / ${g.vram_total_mib} MiB`,(g.vram_used_mib||0)/g.vram_total_mib*100,'warn-m')
+  +bar('空闲',`${g.vram_free_mib??'—'} MiB`,(g.vram_free_mib||0)/g.vram_total_mib*100,'good')
+  +bar('利用率',`${(g.utilization_pct??g.util_percent)??'—'}%`,(g.utilization_pct??g.util_percent)||0)
+  :'<p class="mut">未检测到 NVIDIA 显卡</p>');
  html+=`<h3 style="font-size:26px;margin:64px 0 6px">本地模型</h3>`
   +d.models.map(m=>bar(m.name.split('/').pop(),`${m.parameter_size||''} ${m.quantization||''} · ${(m.size_bytes/1073741824).toFixed(2)} GiB`,m.size_bytes/1073741824/8*100)
    +`<div class="row" style="margin:-6px 0 14px"><button class="model-delete" data-name="${m.name}">删除这个模型</button><span class="mut" id="del-${CSS.escape(m.name)}"></span></div>`).join('');
@@ -384,7 +389,7 @@ async function loadMachine(force){
   if(guardTimer){clearInterval(guardTimer);guardTimer=null;$('guard-toggle').textContent='开启守护';$('guard-state').textContent='';return;}
   $('guard-toggle').textContent='关闭守护';
   const tick=async()=>{const d=await (await fetch('api/guard')).json();
-   $('guard-state').textContent=d.ok?'一切安静':'⚠ '+d.alerts.join('；');};
+   $('guard-state').textContent=d.ok?'一切安静':'⚠ '+((d.alerts||[]).join('；')||d.error||'暂时读不到');};
   tick();guardTimer=setInterval(tick,5000);
  };
  $('machine-body').querySelectorAll('.model-delete').forEach(btn=>btn.onclick=async()=>{
@@ -394,9 +399,9 @@ async function loadMachine(force){
    body:JSON.stringify({model:btn.dataset.name})});
   const d2=await r.json();
   if(d2.error){btn.disabled=false;alert(d2.error);return;}
-  localStorage.removeItem('localpilot-machine');machineLoaded=false;loadMachine(true);
+  localStorage.removeItem('localpilot-machine-v2');machineLoaded=false;loadMachine(true);
  });
- localStorage.setItem('localpilot-machine',JSON.stringify({html,at:Date.now()}));
+ localStorage.setItem('localpilot-machine-v2',JSON.stringify({html,at:Date.now()}));
  $('machine-refresh').onclick=()=>{machineLoaded=false;$('machine-body').innerHTML='<p class="mut"><span class="spin"></span>重新扫描中…大概 2 分钟</p>';loadMachine(true);};
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#machine-body .m-fill')
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
@@ -426,7 +431,7 @@ def _demo_doctor() -> dict:
             "cpu_count": 20, "memory_gb": 15.6,
             "gpus": [{"name": "NVIDIA GeForce RTX 4060 Laptop GPU",
                       "vram_total_mib": 8188, "vram_used_mib": 7359,
-                      "vram_free_mib": 829, "util_percent": 92,
+                      "vram_free_mib": 829, "utilization_pct": 92,
                       "temperature_c": 68, "power_w": 95.0}],
         },
         "models": [{"name": _DEMO_MODEL, "size_bytes": 5029118464,
@@ -564,6 +569,21 @@ def _bench(model: str, num_ctx: int) -> dict:
             "vram_total_mib": gpu.vram_total_mib if gpu else None}
 
 
+def _quant_row(name: str, bench, weights_bytes, gpu) -> dict:
+    """量化对比一行：显存读显卡实测，权重读模型文件大小。
+
+    BenchResult 没有 vram_used_mib 字段（旧代码误读会直接报错），
+    权重也不能用 bench.size_bytes（含 KV 的总占用）冒充。
+    """
+    return {
+        "model": "Qwen3-8B " + name.split(":")[-1],
+        "speed": bench.eval_tokens_per_sec,
+        "gpu": round((1 - (bench.cpu_offload_ratio or 0)) * 100),
+        "vram_mib": gpu.vram_used_mib if gpu else None,
+        "weights_gib": round((weights_bytes or 0) / 1073741824, 2),
+    }
+
+
 def _sweep(model: str) -> dict:
     if DEMO:
         return {"sweep": _DEMO_SWEEP, "best": _DEMO_SWEEP[1], "demo": True}
@@ -655,15 +675,17 @@ class Handler(BaseHTTPRequestHandler):
                         "vram_total_mib": 8188, "demo": True})
                 else:
                     rows = []
+                    weights = {m["name"]: m.get("size_bytes")
+                               for m in ollama_client.list_models()}
                     for name in ("modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M",
                                  "modelscope.cn/Qwen/Qwen3-8B-GGUF:Q5_K_M"):
                         b = ollama_client.benchmark(name, num_ctx=8192, num_predict=64)
-                        rows.append({"model": name.split(":")[-1],
-                                     "speed": b.eval_tokens_per_sec,
-                                     "gpu": round((1 - (b.cpu_offload_ratio or 0)) * 100),
-                                     "vram_mib": b.vram_used_mib,
-                                     "weights_gib": round((b.size_bytes or 0) / 1073741824, 2)})
-                    self._send_json({"rows": rows, "vram_total_mib": 8188})
+                        gpus = hardware.detect_gpus()
+                        rows.append(_quant_row(name, b, weights.get(name),
+                                               gpus[0] if gpus else None))
+                    gpus = hardware.detect_gpus()
+                    self._send_json({"rows": rows,
+                                     "vram_total_mib": gpus[0].vram_total_mib if gpus else None})
             elif parsed.path == "/api/models":
                 self._send_json({"models": [
                     {"name": "Qwen3-8B", "params": "8B", "quant": "Q4_K_M",

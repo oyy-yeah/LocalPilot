@@ -144,3 +144,42 @@ class SweepPageTest(unittest.TestCase):
     def test_sweep_field_name(self):
         from localpilot.web import PAGE
         self.assertIn("d.sweep.map", PAGE)
+
+
+class ApiFieldContractTest(unittest.TestCase):
+    """前后端字段名对齐：utilization_pct / best_quant 两次 undefined 的回归防线。"""
+
+    def test_page_reads_backend_field_names(self):
+        from localpilot.web import PAGE
+        self.assertIn("r.best_quant", PAGE)
+        self.assertIn("g.utilization_pct", PAGE)
+        self.assertNotIn("r.quant+'", PAGE)
+
+    def test_missing_values_render_dash_not_undefined(self):
+        from localpilot.web import PAGE
+        # 利用率条、量化显存、预判未知状态都有兜底
+        self.assertIn("(g.utilization_pct??g.util_percent)??'—'", PAGE)
+        self.assertIn("r.vram_mib??'—'", PAGE)
+        self.assertIn("mark?mark+", PAGE)
+        # 接口报错时量化页不空白崩溃
+        self.assertIn("if(d.error||!d.rows", PAGE)
+
+    def test_machine_cache_versioned(self):
+        from localpilot.web import PAGE
+        self.assertIn("localpilot-machine-v2", PAGE)
+        self.assertNotIn("'localpilot-machine'", PAGE)
+
+    def test_quant_row_uses_gpu_and_weights_not_bench(self):
+        from types import SimpleNamespace
+
+        from localpilot.web import _quant_row
+        bench = SimpleNamespace(eval_tokens_per_sec=40.89,
+                                cpu_offload_ratio=0.0,
+                                size_bytes=5988784536)  # 含 KV 的总占用
+        gpu = SimpleNamespace(vram_used_mib=7291)
+        row = _quant_row("modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M",
+                         bench, 5029118464, gpu)
+        self.assertEqual(row["model"], "Qwen3-8B Q4_K_M")
+        self.assertEqual(row["vram_mib"], 7291)
+        self.assertEqual(row["weights_gib"], 4.68)
+        self.assertEqual(row["gpu"], 100)
