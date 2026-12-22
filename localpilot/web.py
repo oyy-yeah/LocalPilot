@@ -159,7 +159,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 </section></div>
 <div class="view" id="view-machine" hidden><section>
 <div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
-<div id="machine-body"><p class="mut"><span class="spin"></span>读取中…</p></div>
+<div id="machine-body"><p class="mut"><span class="spin"></span>读取中…首次扫描大概 2 分钟，之后会用缓存</p></div>
 </section></div>
 <footer><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
 </div><script>
@@ -311,19 +311,27 @@ async function loadProfiles(rec){
 }
 addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();});route();
 let machineLoaded=false;
-async function loadMachine(){
- if(machineLoaded)return;machineLoaded=true;
+async function loadMachine(force){
+ if(machineLoaded&&!force)return;machineLoaded=true;
+ const cached=localStorage.getItem('localpilot-machine');
+ if(cached&&!force){
+  const {html,at}=JSON.parse(cached);
+  $('machine-body').innerHTML=html+`<div class="row"><span class="mut">缓存于 ${new Date(at).toLocaleString()}</span><button id="machine-refresh">重新扫描</button></div>`;
+  document.querySelectorAll('#machine-body .m-fill').forEach(f=>f.style.width=f.dataset.w+'%');
+  $('machine-refresh').onclick=()=>{machineLoaded=false;$('machine-body').innerHTML='<p class="mut"><span class="spin"></span>重新扫描中…大概 2 分钟</p>';loadMachine(true);};
+  return;
+ }
  const d=await (await fetch('api/doctor')).json();const s=d.system,g=s.gpus[0]||{};
  const bar=(name,val,p,cls='')=>`<div class="metric ${cls}"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">${val}</span></div><div class="m-track"><div class="m-fill" data-w="${Math.min(p,100)}"></div></div></div>`;
  let html=`<div class="grid reveal in">
   <div class="cell"><span class="tag">System · 系统</span><div class="big">${s.os}</div><p class="mut">${s.machine} · Python ${s.python}</p></div>
   <div class="cell"><span class="tag">CPU / Memory</span><div class="big">${s.cpu_count} 核</div><p class="mut">内存 ${s.memory_gb} GB</p></div>
   <div class="cell"><span class="tag">GPU · 显卡</span><div class="big" style="font-size:26px;margin:52px 0 6px">${g.name||'—'}</div><p class="mut">显存 ${g.vram_total_mib||'—'} MiB</p></div>
-  <div class="cell"><span class="tag">State · 当前状态</span><div class="big">${g.temperature_c??'—'}°C</div><p class="mut">功耗 ${g.power_w??'—'} W · 利用率 ${g.util_percent??'—'}%</p></div></div>`;
+  <div class="cell"><span class="tag">State · 当前状态</span><div class="big">${g.temperature_c??'—'}°C</div><p class="mut">功耗 ${g.power_w??'—'} W · 利用率 ${(g.utilization_pct??g.util_percent)??'—'}%</p></div></div>`;
  html+=`<h3 style="font-size:26px;margin:64px 0 6px">显存</h3>`
   +bar('已用',`${g.vram_used_mib} / ${g.vram_total_mib} MiB`,g.vram_used_mib/g.vram_total_mib*100,'warn-m')
   +bar('空闲',`${g.vram_free_mib} MiB`,g.vram_free_mib/g.vram_total_mib*100,'good')
-  +bar('利用率',`${g.util_percent}%`,g.util_percent||0);
+  +bar('利用率',`${(g.utilization_pct??g.util_percent)}%`,(g.utilization_pct??g.util_percent)||0);
  html+=`<h3 style="font-size:26px;margin:64px 0 6px">本地模型</h3>`
   +d.models.map(m=>bar(m.name.split('/').pop(),`${m.parameter_size||''} ${m.quantization||''} · ${(m.size_bytes/1073741824).toFixed(2)} GiB`,m.size_bytes/1073741824/8*100)).join('');
  html+=`<h3 style="font-size:26px;margin:64px 0 6px">推理后端</h3>`
@@ -335,7 +343,9 @@ async function loadMachine(){
    html+=`<h3 style="font-size:26px;margin:64px 0 6px">五档速度</h3>`
     +sw.sweep.map(r=>bar('记忆 '+r.num_ctx+' 字',r.eval_tokens_per_sec.toFixed(2)+' 字/秒 · 卸载 '+Math.round((r.cpu_offload_ratio||0)*100)+'%',r.eval_tokens_per_sec/max*100,r.num_ctx===sw.best.num_ctx?'ledger-est':'')).join('');}
  }
- $('machine-body').innerHTML=html;
+ $('machine-body').innerHTML=html+`<div class="row"><button id="machine-refresh">重新扫描</button></div>`;
+ localStorage.setItem('localpilot-machine',JSON.stringify({html,at:Date.now()}));
+ $('machine-refresh').onclick=()=>{machineLoaded=false;$('machine-body').innerHTML='<p class="mut"><span class="spin"></span>重新扫描中…大概 2 分钟</p>';loadMachine(true);};
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#machine-body .m-fill')
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 }
