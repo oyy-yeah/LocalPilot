@@ -123,7 +123,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/features">全部功能</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/machine">本机数据</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/features">全部功能</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">Ollama · 显存账本 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑在它<em>该有</em>的速度</span></span></h1>
@@ -156,6 +156,10 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <span class="mut">五档上下文，依次量过 · 约 1–2 分钟</span>
 </div>
 <div id="sweep-result"><p class="mut">结果会排成一列，最合适的那一档，自己会亮起来。</p></div>
+</section></div>
+<div class="view" id="view-machine" hidden><section>
+<div class="sec-head"><span class="no">/ 04</span><h2>这台机器</h2></div>
+<div id="machine-body"><p class="mut"><span class="spin"></span>读取中…</p></div>
 </section></div>
 <div class="view" id="view-features" hidden><section>
 <div class="sec-head"><span class="no">/ 03</span><h2>全部，都在这里</h2></div>
@@ -289,14 +293,43 @@ const featHTML=FEATURES.map((f,i)=>`<div class="feat"><span class="tag">${f[0]}<
 $('feat-grid').innerHTML=featHTML;$('feat-grid-home').innerHTML=featHTML;
 function route(){
  const h=location.hash.replace('#/','')||'home';
- const name=['home','bench','sweep','features'].includes(h)?h:'home';
+ const name=['home','bench','sweep','features','machine'].includes(h)?h:'home';
  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+name);
  document.querySelectorAll('.nav-links a').forEach(a=>
   a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
  scrollTo({top:0,behavior:'instant'});
  document.querySelectorAll('#view-'+name+' .reveal').forEach(el=>el.classList.add('in'));
 }
-addEventListener('hashchange',route);route();
+addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();});route();
+let machineLoaded=false;
+async function loadMachine(){
+ if(machineLoaded)return;machineLoaded=true;
+ const d=await (await fetch('api/doctor')).json();const s=d.system,g=s.gpus[0]||{};
+ const bar=(name,val,p,cls='')=>`<div class="metric ${cls}"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">${val}</span></div><div class="m-track"><div class="m-fill" data-w="${Math.min(p,100)}"></div></div></div>`;
+ let html=`<div class="grid reveal in">
+  <div class="cell"><span class="tag">System · 系统</span><div class="big">${s.os}</div><p class="mut">${s.machine} · Python ${s.python}</p></div>
+  <div class="cell"><span class="tag">CPU / Memory</span><div class="big">${s.cpu_count} 核</div><p class="mut">内存 ${s.memory_gb} GB</p></div>
+  <div class="cell"><span class="tag">GPU · 显卡</span><div class="big" style="font-size:26px;margin:52px 0 6px">${g.name||'—'}</div><p class="mut">显存 ${g.vram_total_mib||'—'} MiB</p></div>
+  <div class="cell"><span class="tag">State · 当前状态</span><div class="big">${g.temperature_c??'—'}°C</div><p class="mut">功耗 ${g.power_w??'—'} W · 利用率 ${g.util_percent??'—'}%</p></div></div>`;
+ html+=`<h3 style="font-size:26px;margin:64px 0 6px">显存</h3>`
+  +bar('已用',`${g.vram_used_mib} / ${g.vram_total_mib} MiB`,g.vram_used_mib/g.vram_total_mib*100,'warn-m')
+  +bar('空闲',`${g.vram_free_mib} MiB`,g.vram_free_mib/g.vram_total_mib*100,'good')
+  +bar('利用率',`${g.util_percent}%`,g.util_percent||0);
+ html+=`<h3 style="font-size:26px;margin:64px 0 6px">本地模型</h3>`
+  +d.models.map(m=>bar(m.name.split('/').pop(),`${m.parameter_size||''} ${m.quantization||''} · ${(m.size_bytes/1073741824).toFixed(2)} GiB`,m.size_bytes/1073741824/8*100)).join('');
+ html+=`<h3 style="font-size:26px;margin:64px 0 6px">推理后端</h3>`
+  +(d.backends||[]).map(b=>`<div class="metric"><div class="m-head"><span class="m-name">${b.name}</span><span class="m-val">${b.base} · ${b.models.length} 个模型</span></div></div>`).join('');
+ const model=d.models[0]?d.models[0].name:'';
+ if(model){
+  const sw=await (await fetch('api/sweep?'+new URLSearchParams({model}))).json();
+  if(sw.sweep){const max=Math.max(...sw.sweep.map(r=>r.eval_tokens_per_sec));
+   html+=`<h3 style="font-size:26px;margin:64px 0 6px">五档速度</h3>`
+    +sw.sweep.map(r=>bar('记忆 '+r.num_ctx+' 字',r.eval_tokens_per_sec.toFixed(2)+' 字/秒 · 卸载 '+Math.round((r.cpu_offload_ratio||0)*100)+'%',r.eval_tokens_per_sec/max*100,r.num_ctx===sw.best.num_ctx?'ledger-est':'')).join('');}
+ }
+ $('machine-body').innerHTML=html;
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#machine-body .m-fill')
+  .forEach(f=>f.style.width=f.dataset.w+'%'),60));
+}
 
 load();
 </script></body></html>
