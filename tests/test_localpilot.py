@@ -138,3 +138,10 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(rows[0]["mib"], 4796)
         self.assertIn("显存账本", ledger.render_text(rows, 8188))
         self.assertIn("<svg", ledger.render_svg(rows, 8188, "显存账本", "结论"))
+
+
+class SweepPageTest(unittest.TestCase):
+    def test_sweep_field_name(self):
+        from localpilot.web import PAGE
+        self.assertIn("d.sweep.map", PAGE)
+        self.assertNotIn("d.rows", PAGE)

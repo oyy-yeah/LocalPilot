@@ -18,7 +18,7 @@ from . import backends, cloud, diagnose as diag, hardware, ledger as ledger_mod,
 PAGE = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LocalPilot — 本地推理调优 Agent</title>
+<title>LocalPilot — 本地模型的显存账本与溢出诊断</title>
 <style>
 :root{--ink:#0a0a0a;--paper:#f4f4f2;--mut:#8a8a86;--line:#dcdcd8;--accent:#2b4bff;--ok:#0a7d4f;--warn:#b25e00;--bad:#c62828}
 *{box-sizing:border-box;margin:0}
@@ -123,11 +123,11 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/bench">压测诊断</a><a href="#/sweep">多档扫描</a><a href="#/features">全部功能</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/features">全部功能</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
-<span class="tag">面向消费级显卡 · 本地优先 · 云端兜底</span>
-<h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑在它<em>该有</em>的速度。</span></span></h1>
-<p>显存只有 8GB 的夜晚，模型不该在 CPU 上排队。看清硬件，量出瓶颈，把配置调回它本来的样子；想不通的，交给云端慢慢解释。</p>
+<span class="tag">Ollama · 显存账本 · 溢出诊断</span>
+<h1><span class="line"><span>慢的时候，</span></span><span class="line"><span>先看<em>账本</em>。</span></span></h1>
+<p>显存只有 8GB 的夜晚，模型被挤出显卡时，不必猜。权重、对话记忆、其他开销，一笔一笔排开；调优，是看懂之后的事。</p>
 </header>
 <div class="marquee"><div id="mq"></div></div>
 <div class="grid reveal">
@@ -161,10 +161,10 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div class="sec-head"><span class="no">/ 03</span><h2>全部，都在这里</h2></div>
 <div class="feat-grid" id="feat-grid"></div>
 </section></div>
-<footer><span class="tag">LocalPilot — 让本地大模型，跑在它该有的速度</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
+<footer><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
 </div><script>
 const $=id=>document.getElementById(id);let last=null;
-const words="DETECT — BENCHMARK — DIAGNOSE — OPTIMIZE — GUARD — ROUTE — ";
+const words="LEDGER — DIAGNOSE — EXPLAIN — OPTIMIZE — ";
 $('mq').textContent=words.repeat(6);
 
 addEventListener('scroll',()=>{const h=document.documentElement;
@@ -265,8 +265,8 @@ $('sweep-run').onclick=async()=>{
  const q=new URLSearchParams({model:$('sweep-model').value});
  const d=await (await fetch('api/sweep?'+q)).json();$('sweep-run').disabled=false;
  if(d.error){$('sweep-result').textContent=d.error;return}
- const max=Math.max(...d.rows.map(r=>r.eval_tokens_per_sec));
- $('sweep-result').innerHTML=d.rows.map(r=>`<div class="sweep-row ${r.num_ctx===d.best.num_ctx?'best':''}">
+ const max=Math.max(...d.sweep.map(r=>r.eval_tokens_per_sec));
+ $('sweep-result').innerHTML=d.sweep.map(r=>`<div class="sweep-row ${r.num_ctx===d.best.num_ctx?'best':''}">
   <span class="ctx">ctx ${r.num_ctx}${r.num_ctx===d.best.num_ctx?'<span class="badge">最优</span>':''}</span>
   <span class="sweep-track"><span class="sweep-fill" data-w="${r.eval_tokens_per_sec/max*100}"></span></span>
   <span>${r.eval_tokens_per_sec.toFixed(2)} tok/s · 卸载 ${Math.round((r.cpu_offload_ratio||0)*100)}%</span></div>`).join('')
@@ -275,15 +275,16 @@ $('sweep-run').onclick=async()=>{
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 const FEATURES=[
+ ["显存账本","显存去哪了","权重、对话记忆、其他开销、剩余空间。实测、估算、预留，各自标明。"],
+ ["溢出诊断","慢，总有原因","速度与卸载一起量，溢出在哪里，一眼可见；还没运行，也能预知。"],
  ["检测画像","先看清这张卡","带宽、分级、显存的去向。下载之前，心里先有数。"],
- ["压测诊断","慢，总有原因","速度与卸载一起量，溢出在哪里，一眼可见；还没运行，也能预知。"],
  ["多档扫描","五档之间","上下文一档档试过去，速度与空间的平衡点，自己浮出来。"],
  ["量化对比","Q4，还是 Q5","同样的题，两种分量。升一档值不值，数字不撒谎。"],
  ["一键固化","把答案留下来","调好的配置固化成变体，下次打开，还是这个速度。"],
  ["运行时守护","夜里也有人看着","温度、显存、漂移——出问题之前，先有一声提醒。"],
- ["多后端","不挑工具","Ollama、LM Studio、llama.cpp、vLLM，谁在运行，谁被认出来。"],
- ["云端兜底","本地优先","跑不动的长题，透明地交给云端；不想上云的，永远留在本地。"],
- ["一条命令","从检测到可用","六步，一条命令。新机器的第一晚，不该耗在调参上。"]];
+ ["多后端","以 Ollama 为主","LM Studio、llama.cpp、vLLM 为实验性支持。"],
+ ["云端兜底","本地优先","跑不动的长题，透明地交给云端；不想上云的，永远留在本地。"]
+];
 const featHTML=FEATURES.map((f,i)=>`<div class="feat"><span class="tag">${f[0]}</span><span class="idx" style="float:right;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)">${String(i+1).padStart(2,'0')}</span><h3>${f[1]}</h3><p class="mut">${f[2]}</p></div>`).join('');
 $('feat-grid').innerHTML=featHTML;$('feat-grid-home').innerHTML=featHTML;
 function route(){

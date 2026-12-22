@@ -1,3 +1,3 @@
-"""LocalPilot：面向消费级显卡的本地大模型推理调优 Agent。"""
+"""LocalPilot：本地模型的显存账本与溢出诊断。"""
 
 __version__ = "0.1.0"

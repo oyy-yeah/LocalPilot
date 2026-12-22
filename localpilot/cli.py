@@ -577,7 +577,7 @@ def cmd_serve(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="localpilot", description="本地推理调优 Agent")
+    parser = argparse.ArgumentParser(prog="localpilot", description="本地模型的显存账本与溢出诊断")
     sub = parser.add_subparsers(dest="command", required=True)
 
     diagnose_cmd = sub.add_parser("diagnose", help="一条命令诊断：为什么慢/为什么爆显存 + 显存账本")
