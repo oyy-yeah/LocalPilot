@@ -225,32 +225,25 @@ $('run').onclick=async()=>{
  +`<h3 style="font-size:26px;margin:56px 0 6px">显存账本</h3><p class="mut" style="margin-bottom:12px">实测 · 估算 · 预留</p>`+ledgerRows
  +`<div class="row"><button id="opt-open" class="cta magnetic">帮我优化</button>
    <button id="detail-toggle">看详细数据</button></div>
-   <div id="opt-panel"></div><div id="detail" hidden><pre>${g.findings.join('\\n')}\\n\\n建议：\\n${g.recommendations.join('\\n')}</pre></div>`;
+   <div id="opt-panel"></div><div id="detail" hidden style="margin-top:36px">${g.findings.map(f=>`<div class="metric"><span style="font-size:17px">${f}</span></div>`).join('')}<p class="tag" style="margin:32px 0 4px">建议</p>${g.recommendations.map(f=>`<div class="metric"><span style="font-size:17px">${f}</span></div>`).join('')}</div>`;
  countUp($('speed-n'),b.eval_tokens_per_sec);
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('.m-fill')
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
  $('detail-toggle').onclick=()=>{const el=$('detail');el.hidden=!el.hidden;
   $('detail-toggle').textContent=el.hidden?'看详细数据':'收起详细数据';};
- $('opt-open').onclick=()=>{
+ $('opt-open').onclick=async()=>{
   const rec=g.recommended_num_ctx||8192;
-  $('opt-panel').innerHTML=`<div class="opt-panel">
-   <p style="font-size:20px;font-weight:600;margin-bottom:6px">想优化哪些？</p>
-   <p class="mut">勾选的才会改，不勾的保持原样。</p>
-   <label class="opt"><input type="checkbox" value="ctx" checked><span><b>把记忆长度调到 ${rec} 字</b><p class="mut">让模型完整住进显卡，速度通常能回来一大截。会生成一个优化版模型，原来的不动。</p></span></label>
-   <label class="opt"><input type="checkbox" value="profiles"><span><b>生成三档配置</b><p class="mut">省显存、均衡、极限速度，导出成文件，随时切换。</p></span></label>
-   <div class="row"><button id="opt-apply" class="cta">就按勾选的优化</button>
-   <button id="opt-cancel">先不用了</button></div><div id="opt-result"></div></div>`;
-  $('opt-cancel').onclick=()=>$('opt-panel').innerHTML='';
-  $('opt-apply').onclick=async()=>{
-   const options=[...document.querySelectorAll('.opt input:checked')].map(i=>i.value);
-   if(!options.length){$('opt-result').innerHTML='<p class="mut" style="margin-top:16px">什么都没勾，那就保持原样。</p>';return;}
-   $('opt-apply').disabled=true;$('opt-apply').innerHTML='<span class="spin"></span>优化中…';
-   const r=await fetch('api/optimize',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({model:$('model').value,options,recommended_ctx:rec})});
-   const d2=await r.json();$('opt-apply').disabled=false;$('opt-apply').textContent='就按勾选的优化';
-   $('opt-result').innerHTML=d2.error?`<p class="critical" style="margin-top:16px">${d2.error}</p>`
-    :'<pre>'+d2.done.join('\\n')+'</pre>';
-  };
+  $('opt-open').disabled=true;$('opt-open').innerHTML='<span class="spin"></span>优化中…';
+  const r=await fetch('api/optimize',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({model:$('model').value,options:['ctx','profiles'],recommended_ctx:rec})});
+  const d2=await r.json();
+  $('opt-open').disabled=false;$('opt-open').textContent='帮我优化';
+  $('opt-panel').innerHTML=`<div class="opt-panel" style="position:relative">
+   <button id="opt-close" aria-label="关闭" style="position:absolute;top:18px;right:18px;border:0;padding:6px 12px;font-size:20px;line-height:1">×</button>
+   <p style="font-size:24px;font-weight:600;margin-bottom:6px">${d2.error?'没成':'优化完成'}</p>
+   <pre>${d2.error||d2.done.join('\\n')}</pre><div id="profile-cards"></div></div>`;
+  $('opt-close').onclick=()=>$('opt-panel').innerHTML='';
+  if(!d2.error)loadProfiles(rec);
  };
 };
 $('explain').onclick=async()=>{
