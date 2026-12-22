@@ -119,3 +119,10 @@ class QuantCompareTest(unittest.TestCase):
             {"model": "q8", "eval_tokens_per_sec": 15.0, "cpu_offload_ratio": 0.4},
         ]
         self.assertIn("溢出显存", compare_rows(rows)["verdict"])
+
+
+class PageScriptTest(unittest.TestCase):
+    def test_no_literal_newline_in_js_strings(self):
+        from localpilot.web import PAGE
+        self.assertNotIn("join('\n')", PAGE)
+        self.assertIn(r"join('\n')", PAGE)

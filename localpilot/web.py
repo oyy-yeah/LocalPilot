@@ -184,12 +184,10 @@ $('run').onclick=async()=>{
  const b=d.bench,g=d.diagnosis;$('explain').disabled=false;
  $('result').innerHTML=`<div class="result-num"><span id="speed-n">0</span><small> tokens/s</small></div>
  <p class="mut">预填充 ${b.prompt_eval_tokens_per_sec} tokens/s · CPU 卸载 ${Math.round((b.cpu_offload_ratio||0)*100)}%</p>
- <p class="${g.level}" style="margin-top:14px;font-weight:600">${g.title}</p><pre>${g.findings.join('
-')}
+ <p class="${g.level}" style="margin-top:14px;font-weight:600">${g.title}</p><pre>${g.findings.join('\\n')}
 
 建议：
-${g.recommendations.join('
-')}</pre>`;
+${g.recommendations.join('\\n')}</pre>`;
  countUp($('speed-n'),b.eval_tokens_per_sec);
 };
 $('explain').onclick=async()=>{
