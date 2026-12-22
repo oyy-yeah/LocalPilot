@@ -161,7 +161,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div id="sweep-result"><p class="mut">结果会排成一列，最合适的那一档，自己会亮起来。</p></div>
 </section></div>
 <div class="view" id="view-quant" hidden><section>
-<div class="sec-head"><span class="no">/ 03</span><h2>Q4，还是 Q5</h2></div>
+<div class="sec-head"><span class="no">/ 03</span><h2>量化对比</h2></div>
 <div class="row"><button id="quant-run" class="cta magnetic">同题对比</button><span class="mut">同样的题，两种分量</span></div>
 <div id="quant-result"></div>
 <h3 style="font-size:26px;margin:72px 0 6px">这张卡，适合什么</h3>
@@ -310,7 +310,7 @@ $('quant-run').onclick=async()=>{
  const max=Math.max(...d.rows.map(r=>r.speed));
  $('quant-result').innerHTML=d.rows.map((r,i)=>`
   <div class="metric" style="padding:36px 0">
-   <div class="m-head"><span class="tag">0${i+1} · ${r.model}</span><span class="m-val">显卡 ${r.gpu}%</span></div>
+   <div class="m-head"><span style="font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.03em">${r.model}</span><span class="m-val">显卡 ${r.gpu}% · 记忆 8192 字</span></div>
    <div class="result-num" style="font-size:clamp(56px,8vw,110px);margin:14px 0">${r.speed}<small> 字/秒</small></div>
    <div class="m-track" style="height:14px"><div class="m-fill" style="width:0" data-w="${r.speed/max*100}"></div></div>
   </div>`).join('')
