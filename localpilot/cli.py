@@ -68,9 +68,9 @@ def cmd_diagnose(args) -> int:
         model_name=model, weights_bytes=weights, size_bytes=bench.size_bytes,
         size_vram_bytes=bench.size_vram_bytes, num_ctx=args.num_ctx,
         eval_tokens_per_sec=bench.eval_tokens_per_sec)
-    verdict = {"ok": "它跑得很好，什么都不用改。",
-               "warn": "能跑，但有点挤。调一调，会顺很多。",
-               "critical": "它被显存拖住了。调一调，速度能回来一大截。"}[diagnosis.level]
+    verdict = {"ok": "跑得顺。",
+               "warn": "有点挤。",
+               "critical": "被显存拖住了。"}[diagnosis.level]
     print(f"\n{verdict}")
     print(f"打字速度 {bench.eval_tokens_per_sec} 字/秒 · "
           f"显卡在干活的比例 {round((1 - (bench.cpu_offload_ratio or 0)) * 100)}%\n")

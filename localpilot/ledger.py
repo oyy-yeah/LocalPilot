@@ -41,12 +41,11 @@ def render_text(rows: list[dict], vram_total_mib: int) -> str:
     for row in rows:
         mib = row["mib"]
         if mib is None:
-            lines.append(f"{row['name']:<18} {'—':>8}   [{row['kind']}] {row['note']}")
+            lines.append(f"{row['name']:<18} {'—':>8}   [{row['kind']}]")
             continue
         pct = mib / vram_total_mib * 100 if vram_total_mib else 0
         bar = "█" * round(pct / 4)
         lines.append(f"{row['name']:<18} {mib:>6} MiB {pct:>5.1f}% [{row['kind']}] {bar}")
-        lines.append(f"{'':<18} {row['note']}")
     lines.append("─" * 52)
     lines.append(f"显存总量 {vram_total_mib} MiB · 实测=传感器读数，估算=总占用减权重，预留=框架区间")
     return "\n".join(lines)
@@ -54,7 +53,7 @@ def render_text(rows: list[dict], vram_total_mib: int) -> str:
 
 def render_svg(rows: list[dict], vram_total_mib: int, title: str,
                verdict: str) -> str:
-    width, row_h, top = 880, 92, 150
+    width, row_h, top = 880, 72, 150
     height = top + row_h * len(rows) + 90
     colors = {"实测": "#0a0a0a", "估算": "#2b4bff", "预留": "#8a8a86"}
     parts = [
@@ -77,7 +76,6 @@ def render_svg(rows: list[dict], vram_total_mib: int, title: str,
                      f'rx="5" fill="#dcdcd8"/>')
         parts.append(f'<rect x="48" y="{y + 36}" width="{bar_w:.0f}" height="10" '
                      f'rx="5" fill="{colors.get(row["kind"], "#0a0a0a")}"/>')
-        parts.append(f'<text x="48" y="{y + 70}" font-size="15" fill="#8a8a86">{row["note"]}</text>')
         y += row_h
     parts.append(f'<text x="48" y="{height - 36}" font-size="15" fill="#8a8a86">'
                  f'LocalPilot 显存账本 · 总量 {vram_total_mib} MiB · '
@@ -101,7 +99,7 @@ def save_image(rows: list[dict], vram_total_mib: int, title: str,
         with open(svg_path, "w", encoding="utf-8") as fh:
             fh.write(svg)
         return svg_path
-    width, row_h, top = 880, 92, 150
+    width, row_h, top = 880, 72, 150
     height = top + row_h * len(rows) + 90
     img = Image.new("RGB", (width, height), "#f4f4f2")
     draw = ImageDraw.Draw(img)
@@ -130,7 +128,6 @@ def save_image(rows: list[dict], vram_total_mib: int, title: str,
         bar_w = max(pct / 100 * (width - 96), 2)
         draw.rounded_rectangle([48, y + 32, 48 + bar_w, y + 42], 5,
                                fill=colors.get(row["kind"], "#0a0a0a"))
-        draw.text((48, y + 52), row["note"], fill="#8a8a86", font=font(14))
         y += row_h
     draw.text((48, height - 44),
               f"LocalPilot 显存账本 · 总量 {vram_total_mib} MiB · 实测/估算/预留三档标注",

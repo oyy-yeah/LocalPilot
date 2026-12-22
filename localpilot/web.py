@@ -13,7 +13,7 @@ from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import backends, cloud, diagnose as diag, hardware, ollama_client
+from . import backends, cloud, diagnose as diag, hardware, ledger as ledger_mod, ollama_client
 
 PAGE = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -107,6 +107,7 @@ pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-si
 .metric .m-val{font-family:ui-monospace,monospace;font-size:14px;color:var(--mut)}
 .metric .m-track{height:8px;background:var(--line);border-radius:999px;margin:12px 0 8px;overflow:hidden}
 .metric .m-fill{height:100%;background:var(--ink);border-radius:999px;width:0;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
+.metric.ledger-est .m-fill{background:var(--accent)}.metric.ledger-res .m-fill{background:var(--mut)}
 .metric.good .m-fill{background:var(--ok)}.metric.warn-m .m-fill{background:var(--warn)}.metric.bad-m .m-fill{background:var(--bad)}
 .opt-panel{border:1px solid var(--ink);border-radius:22px;padding:28px;margin-top:36px;animation:viewin .6s cubic-bezier(.22,1,.36,1)}
 .opt{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--line);cursor:pointer}
@@ -206,8 +207,11 @@ $('run').onclick=async()=>{
  const vramPct=pct(m.vram_used_mib,m.vram_total_mib);
  const gpuPct=(m.gpu_ratio||0)*100;
  const ctxPct=pct(m.num_ctx,m.ctx_max);
- const verdict=g.level==='ok'?'它跑得很好，什么都不用改。':g.level==='warn'?'能跑，但有点挤。调一调，会顺很多。':'它被显存拖住了。调一调，速度能回来一大截。';
- const metric=(name,val,p,note,cls)=>`<div class="metric ${cls}"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">${val}</span></div><div class="m-track"><div class="m-fill" data-w="${p}"></div></div><p class="mut">${note}</p></div>`;
+ const verdict=g.level==='ok'?'跑得顺。':g.level==='warn'?'有点挤。':'被显存拖住了。';
+ const metric=(name,val,p,note,cls)=>`<div class="metric ${cls}"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">${val}</span></div><div class="m-track"><div class="m-fill" data-w="${p}"></div></div></div>`;
+ const ledgerRows=(d.ledger||[]).map(r=>{const p=d.vram_total_mib?r.mib/d.vram_total_mib*100:0;
+  const cls=r.kind==='估算'?'ledger-est':r.kind==='预留'?'ledger-res':'';
+  return `<div class="metric ${cls}"><div class="m-head"><span class="m-name">${r.name}</span><span class="m-val">${r.mib} MiB · ${p.toFixed(1)}% · ${r.kind}</span></div><div class="m-track"><div class="m-fill" data-w="${p}"></div></div></div>`;}).join('');
  $('result').innerHTML=`<div class="result-num"><span id="speed-n">0</span><small> 字/秒</small></div>
  <p style="font-size:20px;font-weight:600;margin:18px 0 8px">${verdict}</p>`
  +metric('打字速度',`${m.speed} / 这台电脑最多约 ${m.speed_ceiling} 字每秒`,speedPct,
@@ -218,6 +222,7 @@ $('run').onclick=async()=>{
    gpuPct>=99?'模型全部住在显卡里，这是最快的状态。':'有一部分被挤到内存里慢慢算，这是变慢的主因。',lvl(gpuPct))
  +metric('能记住多长的对话',`${m.num_ctx} / 最多 ${m.ctx_max} 字`,ctxPct,
    '记得越长，占的显存越多。够用就好，不必拉满。','good')
+ +`<h3 style="font-size:26px;margin:56px 0 6px">显存账本</h3><p class="mut" style="margin-bottom:12px">实测 · 估算 · 预留</p>`+ledgerRows
  +`<div class="row"><button id="opt-open" class="cta magnetic">帮我优化</button>
    <button id="detail-toggle">看详细数据</button></div>
    <div id="opt-panel"></div><div id="detail" hidden><pre>${g.findings.join('\\n')}\\n\\n建议：\\n${g.recommendations.join('\\n')}</pre></div>`;
@@ -396,7 +401,12 @@ def _bench(model: str, num_ctx: int) -> dict:
             eval_tokens_per_sec=row["eval_tokens_per_sec"],
         )
         return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(), "demo": True,
-                "metrics": _metrics(bench_dict, 7359, 8188, 5029118464)}
+                "metrics": _metrics(bench_dict, 7359, 8188, 5029118464),
+                "ledger": ledger_mod.build_ledger(
+                    vram_total_mib=8188, vram_used_mib=7359,
+                    weights_bytes=5029118464, size_bytes=bench_dict["size_bytes"],
+                    size_vram_bytes=bench_dict["size_vram_bytes"], num_ctx=num_ctx),
+                "vram_total_mib": 8188}
     bench = ollama_client.benchmark(model, num_ctx=num_ctx)
     models = {m["name"]: m for m in ollama_client.list_models()}
     gpus = hardware.detect_gpus()
@@ -415,7 +425,14 @@ def _bench(model: str, num_ctx: int) -> dict:
     return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(),
             "metrics": _metrics(bench_dict, gpu.vram_used_mib if gpu else None,
                                 gpu.vram_total_mib if gpu else None,
-                                (models.get(model) or {}).get("size_bytes"))}
+                                (models.get(model) or {}).get("size_bytes")),
+            "ledger": ledger_mod.build_ledger(
+                vram_total_mib=gpu.vram_total_mib if gpu else 0,
+                vram_used_mib=gpu.vram_used_mib if gpu else 0,
+                weights_bytes=(models.get(model) or {}).get("size_bytes"),
+                size_bytes=bench_dict.get("size_bytes"),
+                size_vram_bytes=bench_dict.get("size_vram_bytes"), num_ctx=num_ctx),
+            "vram_total_mib": gpu.vram_total_mib if gpu else None}
 
 
 def _sweep(model: str) -> dict:
