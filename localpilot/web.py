@@ -323,7 +323,7 @@ $('quant-run').onclick=async()=>{
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 (async()=>{const d=await (await fetch('api/recommend')).json();
- $('recommend-result').innerHTML=d.rows.map((r,i)=>`<div class="metric"><div class="m-head"><span class="m-name"><span class="tag" style="margin-right:14px">0${i+1}</span>${r.params_b}B${r.params_b===8?'<span class="badge">适合</span>':''}</span><span class="m-val">${r.fits?r.quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div><div class="m-track"><div class="m-fill" style="width:${r.fits?Math.min(r.weights_gib/8*100,100):100}%;${r.fits?'':'background:var(--line)'}"></div></div></div>`).join('');})();
+ $('recommend-result').innerHTML=d.rows.map((r,i)=>`<div class="metric"><div class="m-head"><span class="m-name"><span class="tag" style="margin-right:14px">0${i+1}</span>${r.params_b}B${r.params_b===8?'<span class="badge">适合</span>':''}</span><span class="m-val">${r.fits?r.best_quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div><div class="m-track"><div class="m-fill" style="width:${r.fits?Math.min(r.weights_gib/8*100,100):100}%;${r.fits?'':'background:var(--line)'}"></div></div></div>`).join('');})();
 (async()=>{const d=await (await fetch('api/models')).json();
  $('models-result').innerHTML=d.models.map(m=>`<div class="metric"><div class="m-head"><span class="m-name" style="font-size:20px">${m.name}${m.fits?'<span class="badge">装得下</span>':''}</span><span class="m-val">${m.params} · ${m.quant} · ${m.weights_gib} GiB</span></div><div class="m-head" style="margin-top:8px"><span class="mut">${m.note}</span><a href="${m.url}" target="_blank" rel="noopener" style="color:var(--accent);font-size:14px">官网 →</a></div></div>`).join('');})();
 async function loadProfiles(rec){
