@@ -159,7 +159,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 </section></div>
 <div class="view" id="view-machine" hidden><section>
 <div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
-<div id="machine-body"><p class="mut"><span class="spin"></span>读取中…首次扫描大概 2 分钟，之后会用缓存</p></div>
+<div id="machine-body"><p class="mut"><span class="spin"></span>读取中…大概 2 分钟</p></div>
 </section></div>
 <footer><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
 </div><script>
