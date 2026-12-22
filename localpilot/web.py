@@ -18,140 +18,182 @@ from . import backends, cloud, diagnose as diag, hardware, ollama_client
 PAGE = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LocalPilot · 本地推理调优 Agent</title>
+<title>LocalPilot — 本地推理调优 Agent</title>
 <style>
-:root{--ink:#000;--near:#212121;--mut:#93939f;--border:#d9d9dd;--border-l:#e5e7eb;--snow:#fafafa;--blue:#1863dc;--purple:#9b60aa;--ok:#0a7d4f;--warn:#b25e00;--bad:#c62828}
-*{box-sizing:border-box}
-body{margin:0;background:#fff;color:var(--near);font-family:Inter,Arial,"Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;font-weight:400}
-.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-nav{display:flex;justify-content:space-between;align-items:center;padding:20px 0;border-bottom:1px solid var(--border-l)}
-.logo{font-size:20px;color:var(--ink);letter-spacing:-.3px}
-.logo b{font-weight:500}
-.tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:.28px;text-transform:uppercase;color:var(--mut)}
-.hero{padding:64px 0 48px}
-.hero h1{font-family:Georgia,"Songti SC","SimSun",serif;font-size:60px;font-weight:400;line-height:1.05;letter-spacing:-1.2px;color:var(--ink);margin:12px 0 16px}
-.hero p{font-size:18px;line-height:1.4;color:var(--near);max-width:640px;margin:0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;padding-bottom:16px}
-.card{background:#fff;border:1px solid var(--border-l);border-radius:22px;padding:28px}
-.card .tag{display:block;margin-bottom:14px}
-.big{font-size:40px;letter-spacing:-.5px;color:var(--ink);line-height:1.1}
-.mut{color:var(--mut);font-size:14px;line-height:1.6}
-.bar{height:6px;background:#f2f2f2;border-radius:9999px;overflow:hidden;margin:14px 0 10px}
-.bar i{display:block;height:100%;background:var(--ink);border-radius:9999px;transition:width .6s}
-section{padding:40px 0}
-h2.sec{font-size:32px;font-weight:400;letter-spacing:-.32px;color:var(--ink);margin:8px 0 20px}
-.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:16px 0}
-select{background:#fff;color:var(--near);border:1px solid var(--border);border-radius:9999px;padding:10px 16px;font-size:14px}
-select:focus{outline:2px solid var(--blue);border-color:var(--purple)}
-button{font-size:14px;font-weight:500;border-radius:9999px;padding:11px 22px;cursor:pointer;border:1px solid transparent;background:transparent;color:var(--ink)}
-button:hover{color:var(--blue);opacity:.85}
-button:focus{outline:2px solid var(--blue)}
-button.cta{background:var(--ink);color:#fff}
-button.cta:hover{background:var(--blue);color:#fff;opacity:1}
-button:disabled{opacity:.4;cursor:default}
-pre{white-space:pre-wrap;background:var(--snow);border:1px solid var(--border-l);border-radius:22px;padding:20px 24px;font-size:14px;line-height:1.7;color:var(--near)}
+:root{--ink:#0a0a0a;--paper:#f4f4f2;--mut:#8a8a86;--line:#dcdcd8;--accent:#2b4bff;--ok:#0a7d4f;--warn:#b25e00;--bad:#c62828}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--paper);color:var(--ink);font-family:Inter,Arial,"Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;overflow-x:hidden;cursor:none}
+@media(pointer:coarse){body{cursor:auto}#cursor{display:none}}
+#cursor{position:fixed;width:14px;height:14px;border:1.5px solid var(--ink);border-radius:50%;pointer-events:none;z-index:99;transform:translate(-50%,-50%);transition:width .25s,height .25s,background .25s;mix-blend-mode:difference;border-color:#fff}
+#cursor.big{width:64px;height:64px;background:#fff}
+#progress{position:fixed;top:0;left:0;height:2px;background:var(--accent);width:0;z-index:98}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:22px 0;mix-blend-mode:difference;color:#fff}
+.logo{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut)}
+nav .tag{color:#fff;opacity:.7}
+.hero{padding:9vh 0 6vh}
+.hero .tag{display:block;margin-bottom:28px}
+h1{font-size:clamp(56px,10.5vw,148px);line-height:.98;font-weight:600;letter-spacing:-.035em}
+h1 .line{display:block;overflow:hidden}
+h1 .line span{display:inline-block;transform:translateY(110%);animation:rise 1s cubic-bezier(.16,1,.3,1) forwards}
+h1 .line:nth-child(2) span{animation-delay:.12s}
+h1 em{font-style:normal;color:transparent;-webkit-text-stroke:2px var(--ink)}
+@keyframes rise{to{transform:translateY(0)}}
+.hero p{margin-top:36px;font-size:19px;line-height:1.55;max-width:560px;color:#3d3d3a;opacity:0;animation:fade 1s .5s forwards}
+@keyframes fade{to{opacity:1}}
+.marquee{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0;overflow:hidden;white-space:nowrap;margin:4vh 0 0}
+.marquee div{display:inline-block;animation:scroll 22s linear infinite;font-family:ui-monospace,monospace;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
+@keyframes scroll{to{transform:translateX(-50%)}}
+.reveal{opacity:0;transform:translateY(36px);transition:opacity .9s cubic-bezier(.16,1,.3,1),transform .9s cubic-bezier(.16,1,.3,1)}
+.reveal.in{opacity:1;transform:none}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);border-left:1px solid var(--line);margin:8vh 0 0}
+.cell{border-right:1px solid var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:28px 24px 36px;min-height:210px;position:relative;transition:background .4s,color .4s}
+.cell:hover{background:var(--ink);color:var(--paper)}
+.cell:hover .mut{color:#b9b9b4}.cell:hover .tag{color:#b9b9b4}
+.cell .idx{position:absolute;top:24px;right:24px;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)}
+.big{font-size:clamp(30px,3.4vw,44px);font-weight:600;letter-spacing:-.03em;line-height:1.05;margin:52px 0 12px;word-break:break-all}
+.mut{color:var(--mut);font-size:14px;line-height:1.6;transition:color .4s}
+.bar{height:3px;background:var(--line);margin:16px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width 1.2s cubic-bezier(.16,1,.3,1)}
+section{padding:11vh 0 0}
+.sec-head{display:flex;align-items:baseline;gap:24px;border-bottom:1px solid var(--ink);padding-bottom:18px}
+.sec-head .no{font-family:ui-monospace,monospace;font-size:12px;color:var(--accent)}
+h2{font-size:clamp(38px,5.5vw,72px);font-weight:600;letter-spacing:-.03em;line-height:1}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:36px 0}
+select{background:transparent;color:var(--ink);border:1px solid var(--ink);border-radius:999px;padding:12px 20px;font-size:14px;cursor:pointer;transition:background .3s,color .3s}
+select:hover{background:var(--ink);color:var(--paper)}
+button{font-size:14px;font-weight:500;border-radius:999px;padding:13px 28px;cursor:pointer;border:1px solid var(--ink);background:transparent;color:var(--ink);transition:background .3s,color .3s,transform .15s;will-change:transform}
+button.cta{background:var(--ink);color:var(--paper)}
+button:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.35;cursor:default}
+.result-num{font-size:clamp(72px,11vw,160px);font-weight:600;letter-spacing:-.04em;line-height:1}
+.result-num small{font-size:20px;color:var(--mut);letter-spacing:0}
+pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-size:15px;line-height:1.75;color:#3d3d3a;margin-top:28px}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.critical{color:var(--bad)}
-.band{background:linear-gradient(135deg,#17171c 0%,#2a1454 55%,#4a1d7a 100%);color:#fff;border-radius:22px;padding:44px 40px;margin:24px 0 56px}
-.band .tag{color:#c9b8e8}
-.band h2{font-family:Georgia,"Songti SC",serif;font-size:40px;font-weight:400;letter-spacing:-.8px;margin:10px 0 8px}
-.band p{color:#ddd6f3;font-size:16px;line-height:1.5;max-width:620px}
-.band button.cta{background:#fff;color:var(--ink)}
-.band button.cta:hover{background:var(--blue);color:#fff}
-.band select{background:transparent;color:#fff;border-color:#6b5a99}
-.band select option{color:#000}
-.sweep-row{display:grid;grid-template-columns:110px 1fr 170px;gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.14);font-size:14px}
-.sweep-row:last-child{border-bottom:0}
-.sweep-track{height:14px;background:rgba(255,255,255,.14);border-radius:9999px;overflow:hidden}
-.sweep-fill{height:100%;background:#fff;border-radius:9999px;transition:width .8s}
-.sweep-row.best .sweep-fill{background:#7db4ff}
-.sweep-row.best .ctx{color:#7db4ff}
-.badge{display:inline-block;background:var(--blue);color:#fff;border-radius:9999px;padding:2px 10px;font-size:12px;margin-left:8px}
-.off{color:#c9b8e8}
-footer{border-top:1px solid var(--border-l);padding:28px 0 44px}
-@media(max-width:640px){.hero h1{font-size:40px}.band{padding:32px 22px}.sweep-row{grid-template-columns:84px 1fr 130px}}
-</style></head><body><div class="wrap">
-<nav><div class="logo"><b>LocalPilot</b></div><div class="tag">Local Inference Tuning Agent</div></nav>
+.sweep-row{display:grid;grid-template-columns:120px 1fr 200px;gap:20px;align-items:center;padding:22px 0;border-bottom:1px solid var(--line);font-size:15px;transition:padding-left .35s}
+.sweep-row:hover{padding-left:14px}
+.sweep-row .ctx{font-family:ui-monospace,monospace}
+.sweep-track{height:2px;background:var(--line);position:relative}
+.sweep-fill{position:absolute;left:0;top:-1px;height:4px;background:var(--ink);width:0;transition:width 1.1s cubic-bezier(.16,1,.3,1)}
+.sweep-row.best .sweep-fill{background:var(--accent)}
+.sweep-row.best .ctx{color:var(--accent);font-weight:600}
+.badge{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;padding:3px 12px;font-size:12px;margin-left:10px;vertical-align:2px}
+footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.sweep-row{grid-template-columns:84px 1fr 140px}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{padding:0 20px}}
+</style></head><body>
+<div id="cursor"></div><div id="progress"></div>
+<div class="wrap">
+<nav><div class="logo">LocalPilot®</div><div class="tag">Local Inference Tuning Agent — 2026</div></nav>
 <header class="hero">
-<span class="tag">面向消费级显卡</span>
-<h1>让本地大模型<br>跑在它该有的速度。</h1>
-<p>自动检测硬件、压测、诊断 KV Cache 溢出，一键固化最优配置；复杂问题交给 OpenCSG 云端模型解释。本地优先，云端兜底。</p>
+<span class="tag">面向消费级显卡 · 本地优先 · 云端兜底</span>
+<h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑在它<em>该有</em>的速度。</span></span></h1>
+<p>自动检测硬件、压测、诊断 KV Cache 溢出，一键固化最优配置；复杂问题交给 OpenCSG 云端模型解释。</p>
 </header>
-<div class="grid">
- <div class="card"><span class="tag">Device · 设备</span><div id="sys" class="mut">检测中…</div></div>
- <div class="card"><span class="tag">VRAM · 显存</span><div id="gpu" class="mut">检测中…</div></div>
- <div class="card"><span class="tag">Models · 本地模型</span><div id="models" class="mut">检测中…</div></div>
- <div class="card"><span class="tag">Backends · 推理后端</span><div id="backends" class="mut">检测中…</div></div>
+<div class="marquee"><div id="mq"></div></div>
+<div class="grid reveal">
+ <div class="cell"><span class="tag">Device · 设备</span><span class="idx">01</span><div id="sys"></div></div>
+ <div class="cell"><span class="tag">VRAM · 显存</span><span class="idx">02</span><div id="gpu"></div></div>
+ <div class="cell"><span class="tag">Models · 本地模型</span><span class="idx">03</span><div id="models"></div></div>
+ <div class="cell"><span class="tag">Backends · 推理后端</span><span class="idx">04</span><div id="backends"></div></div>
 </div>
-<section>
-<span class="tag">Benchmark · 基准测试</span>
-<h2 class="sec">压测与瓶颈诊断</h2>
-<div class="card">
+<section class="reveal">
+<div class="sec-head"><span class="no">/ 01</span><h2>压测与诊断</h2></div>
 <div class="row">
  <select id="model"></select>
  <label class="mut">上下文 <select id="ctx">
   <option>2048</option><option>4096</option><option selected>8192</option>
   <option>16384</option><option>32768</option><option>40960</option></select></label>
- <button id="run" class="cta">开始压测</button>
- <button id="explain" disabled>云端智能解释</button>
+ <button id="run" class="cta magnetic">开始压测</button>
+ <button id="explain" class="magnetic" disabled>云端智能解释</button>
 </div>
 <div id="result" class="mut">选择模型与上下文后开始压测。建议先用默认大上下文测一次，再用推荐值对比。</div>
-</div>
 </section>
-<div class="band">
-<span class="tag">Sweep · 多档扫描</span>
-<h2>一条命令，找到甜点位。</h2>
-<p>自动扫描五档上下文，比较生成速度与 CPU 卸载比例，直接给出最优配置。</p>
+<section class="reveal">
+<div class="sec-head"><span class="no">/ 02</span><h2>多档扫描</h2></div>
 <div class="row">
  <select id="sweep-model"></select>
- <button id="sweep-run" class="cta">开始扫描</button>
+ <button id="sweep-run" class="cta magnetic">开始扫描</button>
+ <span class="mut">五档上下文 · 速度与 CPU 卸载对比 · 约 1–2 分钟</span>
 </div>
-<div id="sweep-result"><p style="color:#c9b8e8">扫描约需 1–2 分钟，结果将以图表呈现。</p></div>
-</div>
-<footer><span class="tag">LocalPilot · 开放引力 OPC 先锋挑战赛（盐城站）参赛作品 · github.com/oyy-yeah/LocalPilot</span></footer>
+<div id="sweep-result"><p class="mut">扫描结果将以图表呈现，最优档位自动标记。</p></div>
+</section>
+<footer><span class="tag">LocalPilot — 开放引力 OPC 先锋挑战赛（盐城站）</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
 </div><script>
 const $=id=>document.getElementById(id);let last=null;
+const words="DETECT — BENCHMARK — DIAGNOSE — OPTIMIZE — GUARD — ROUTE — ";
+$('mq').textContent=words.repeat(6);
+const cur=$('cursor');
+addEventListener('mousemove',e=>{cur.style.left=e.clientX+'px';cur.style.top=e.clientY+'px'});
+document.querySelectorAll('button,select,.cell,.sweep-row').forEach(el=>{
+ el.addEventListener('mouseenter',()=>cur.classList.add('big'));
+ el.addEventListener('mouseleave',()=>cur.classList.remove('big'));});
+addEventListener('scroll',()=>{const h=document.documentElement;
+ $('progress').style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'},{passive:true});
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+document.querySelectorAll('.magnetic').forEach(btn=>{
+ btn.addEventListener('mousemove',e=>{const r=btn.getBoundingClientRect();
+  btn.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.25}px,${(e.clientY-r.top-r.height/2)*.35}px)`});
+ btn.addEventListener('mouseleave',()=>btn.style.transform='');});
+function countUp(el,target,dec=2){const t0=performance.now(),dur=1100;
+ function step(t){const p=Math.min((t-t0)/dur,1),e=1-Math.pow(1-p,3);
+  el.textContent=(target*e).toFixed(dec);if(p<1)requestAnimationFrame(step)}
+ requestAnimationFrame(step)}
 async function load(){
  const d=await (await fetch('api/doctor')).json();
  const s=d.system;$('sys').innerHTML=`<div class="big">${s.os}</div><p class="mut">CPU 核心 ${s.cpu_count} · 内存 ${s.memory_gb} GB</p>`;
  const g=s.gpus[0];
- $('gpu').innerHTML=g?`<div class="big">${g.vram_used_mib}<span style="font-size:18px;color:var(--mut)"> / ${g.vram_total_mib} MiB</span></div>
-  <div class="bar"><i style="width:${g.vram_used_mib/g.vram_total_mib*100}%"></i></div><p class="mut">${g.name}</p>`:'未检测到 NVIDIA 显卡';
- $('models').innerHTML=d.models.length?d.models.map(m=>`<div style="color:var(--ink)">${m.name}</div><p class="mut">${m.parameter_size||''} ${m.quantization||''}</p>`).join(''):'未检测到 Ollama 模型';
- const bk=(d.backends||[]).map(b=>`<div style="color:var(--ink)">${b.name} <span class="mut">${b.base}</span></div><p class="mut">${b.models.length} 个模型</p>`).join('');
+ $('gpu').innerHTML=g?`<div class="big"><span id="vram-n">0</span><span style="font-size:16px;color:var(--mut)"> / ${g.vram_total_mib} MiB</span></div>
+  <div class="bar"><i id="vram-bar"></i></div><p class="mut">${g.name}</p>`:'<div class="big">—</div><p class="mut">未检测到 NVIDIA 显卡</p>';
+ if(g){countUp($('vram-n'),g.vram_used_mib,0);
+  requestAnimationFrame(()=>$('vram-bar').style.width=(g.vram_used_mib/g.vram_total_mib*100)+'%');}
+ $('models').innerHTML=d.models.length?d.models.map(m=>`<div class="big" style="font-size:26px;margin:52px 0 6px">${m.name.split('/').pop()}</div><p class="mut">${m.parameter_size||''} ${m.quantization||''}</p>`).join(''):'<div class="big">—</div><p class="mut">未检测到 Ollama 模型</p>';
+ const bk=(d.backends||[]).map(b=>`<div class="big" style="font-size:26px;margin:52px 0 6px">${b.name}</div><p class="mut">${b.base} · ${b.models.length} 个模型</p>`).join('');
  const gg=(d.gguf_files||[]).length?`<p class="mut">GGUF 文件 ${d.gguf_files.length} 个</p>`:'';
- $('backends').innerHTML=(bk||'<p class="mut">未检测到 Ollama / LM Studio / llama.cpp / vLLM</p>')+gg;
+ $('backends').innerHTML=(bk||'<div class="big">—</div><p class="mut">未检测到推理后端</p>')+gg;
  const opts=d.models.map(m=>`<option>${m.name}</option>`).join('');
  $('model').innerHTML=opts;$('sweep-model').innerHTML=opts;
 }
 $('run').onclick=async()=>{
- $('run').disabled=true;$('result').textContent='压测中，模型生成需要一些时间…';
+ $('run').disabled=true;$('result').innerHTML='<span class="spin"></span>压测中，模型生成需要一些时间…';
  const q=new URLSearchParams({model:$('model').value,num_ctx:$('ctx').value});
  const d=await (await fetch('api/bench?'+q)).json();last=d;$('run').disabled=false;
  if(d.error){$('result').textContent=d.error;return}
  const b=d.bench,g=d.diagnosis;$('explain').disabled=false;
- $('result').innerHTML=`<div class="big">${b.eval_tokens_per_sec}<span style="font-size:18px;color:var(--mut)"> tokens/s</span></div>
+ $('result').innerHTML=`<div class="result-num"><span id="speed-n">0</span><small> tokens/s</small></div>
  <p class="mut">预填充 ${b.prompt_eval_tokens_per_sec} tokens/s · CPU 卸载 ${Math.round((b.cpu_offload_ratio||0)*100)}%</p>
- <p class="${g.level}">${g.title}</p><pre>${g.findings.join('\\n')}\\n\\n建议：\\n${g.recommendations.join('\\n')}</pre>`;
+ <p class="${g.level}" style="margin-top:14px;font-weight:600">${g.title}</p><pre>${g.findings.join('
+')}
+
+建议：
+${g.recommendations.join('
+')}</pre>`;
+ countUp($('speed-n'),b.eval_tokens_per_sec);
 };
 $('explain').onclick=async()=>{
- $('explain').disabled=true;
+ $('explain').disabled=true;$('explain').innerHTML='<span class="spin"></span>云端解释中…';
  const r=await fetch('api/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(last)});
- const d=await r.json();$('explain').disabled=false;
+ const d=await r.json();$('explain').disabled=false;$('explain').textContent='云端智能解释';
  $('result').innerHTML+=`<pre>${d.error||d.content}</pre>`;
 };
 $('sweep-run').onclick=async()=>{
- $('sweep-run').disabled=true;
- $('sweep-result').innerHTML='<p style="color:#c9b8e8">扫描中，五档上下文逐档压测…</p>';
+ $('sweep-run').disabled=true;$('sweep-result').innerHTML='<p class="mut"><span class="spin"></span>扫描中，五档依次压测…</p>';
  const q=new URLSearchParams({model:$('sweep-model').value});
  const d=await (await fetch('api/sweep?'+q)).json();$('sweep-run').disabled=false;
- if(d.error){$('sweep-result').innerHTML=`<p>${d.error}</p>`;return}
- const max=Math.max(...d.sweep.map(r=>r.eval_tokens_per_sec));
- $('sweep-result').innerHTML=d.sweep.map(r=>`
-  <div class="sweep-row ${d.best&&r.num_ctx===d.best.num_ctx?'best':''}">
-   <div class="ctx">ctx ${r.num_ctx}${d.best&&r.num_ctx===d.best.num_ctx?'<span class="badge">最优</span>':''}</div>
-   <div class="sweep-track"><div class="sweep-fill" style="width:${r.eval_tokens_per_sec/max*100}%"></div></div>
-   <div>${r.eval_tokens_per_sec.toFixed(2)} tok/s <span class="off">· 卸载 ${Math.round((r.cpu_offload_ratio||0)*100)}%</span></div>
-  </div>`).join('')+(d.best?`<p style="margin-top:18px">最优配置 num_ctx=${d.best.num_ctx}，固化运行：<br><code>python -m localpilot optimize --model ${$('sweep-model').value} --num-ctx ${d.best.num_ctx} --apply</code></p>`:'');
+ if(d.error){$('sweep-result').textContent=d.error;return}
+ const max=Math.max(...d.rows.map(r=>r.eval_tokens_per_sec));
+ $('sweep-result').innerHTML=d.rows.map(r=>`<div class="sweep-row ${r.num_ctx===d.best.num_ctx?'best':''}">
+  <span class="ctx">ctx ${r.num_ctx}${r.num_ctx===d.best.num_ctx?'<span class="badge">最优</span>':''}</span>
+  <span class="sweep-track"><span class="sweep-fill" data-w="${r.eval_tokens_per_sec/max*100}"></span></span>
+  <span>${r.eval_tokens_per_sec.toFixed(2)} tok/s · 卸载 ${Math.round((r.cpu_offload_ratio||0)*100)}%</span></div>`).join('')
+  +`<p class="mut" style="margin-top:24px">最优配置 num_ctx=${d.best.num_ctx}，固化运行：python -m localpilot optimize --apply</p>`;
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('.sweep-fill')
+  .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 load();
 </script></body></html>
