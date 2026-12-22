@@ -48,7 +48,7 @@
 
 | 动效 | 规格 |
 |---|---|
-| Hero 标题逐行升起 | translateY(110%)→0，1s cubic-bezier(.16,1,.3,1)，行间延迟 .12s，overflow hidden 遮罩 |
+| Hero 标题逐行升起 | translateY(110%)→0，1s cubic-bezier(.22,1,.36,1)（oil-motion-effect 指数减速），行间延迟 .12s，overflow hidden 遮罩 |
 | 副文淡入 | opacity 0→1，1s，延迟 .5s |
 | 跑马灯 | 等宽大写关键词横向无限滚动 22s linear，上下细线 |
 | 滚动揭示 | IntersectionObserver，opacity+translateY(36px)，.9s 同曲线，threshold 0 + rootMargin -8%，另加 600ms 兜底显示 |
@@ -59,10 +59,17 @@
 | 格子 hover 反色 | 背景墨黑、文字纸白，.4s |
 | 加载态 | 14px 旋转环 + 文案，不用骨架屏 |
 
-动效原则：只用 transform/opacity/width；曲线统一 cubic-bezier(.16,1,.3,1)；不弹跳、不过度。
+动效原则：只用 transform/opacity/width；曲线统一 cubic-bezier(.22,1,.36,1)；不弹跳、不过度。跑马灯悬停暂停；按钮按下 scale(.97)；prefers-reduced-motion 时剥离位移、保留淡入。
 
 ## 6. 禁忌
 
 - 不用阴影、渐变、圆角卡片、彩色背景块
 - 不用衬线标题、不用第二个强调色
 - 动效不阻塞功能：数据接口与 id 不随视觉改版变化
+
+## 7. 文案味道（2026-12-22 欧阳定版）
+
+- 含蓄、有节奏的短句和场景化语言；多留白、多隐喻和对比，信息靠排版层级呈现，不直接喊出
+- 禁用推销式词汇：「最好」「立即」「免费」「直接给出」「一键搞定」式直白表述
+- 标题可以是一句画面（如「量一量，它跑多快」），功能名留给导航与标签
+- 数字和结论让数据自己说话（「差距自己会说话」），不替用户下判断

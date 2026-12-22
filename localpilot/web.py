@@ -34,22 +34,23 @@ nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;
 .tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut)}
 .nav-links{display:flex;gap:28px}
 .nav-links a{color:#fff;text-decoration:none;font-size:14px;font-weight:500;position:relative;padding:4px 0}
-.nav-links a::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:0;background:#fff;transition:width .35s cubic-bezier(.16,1,.3,1)}
+.nav-links a::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:0;background:#fff;transition:width .35s cubic-bezier(.22,1,.36,1)}
 .nav-links a:hover::after,.nav-links a.active::after{width:100%}
 .hero{padding:9vh 0 6vh}
 .hero .tag{display:block;margin-bottom:28px}
 h1{font-size:clamp(56px,10.5vw,148px);line-height:.98;font-weight:600;letter-spacing:-.035em}
 h1 .line{display:block;overflow:hidden}
-h1 .line span{display:inline-block;transform:translateY(110%);animation:rise 1s cubic-bezier(.16,1,.3,1) forwards}
+h1 .line span{display:inline-block;transform:translateY(110%);animation:rise 1s cubic-bezier(.22,1,.36,1) forwards}
 h1 .line:nth-child(2) span{animation-delay:.12s}
 h1 em{font-style:normal;color:transparent;-webkit-text-stroke:2px var(--ink)}
 @keyframes rise{to{transform:translateY(0)}}
 .hero p{margin-top:36px;font-size:19px;line-height:1.55;max-width:560px;color:#3d3d3a;opacity:0;animation:fade 1s .5s forwards}
 @keyframes fade{to{opacity:1}}
 .marquee{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0;overflow:hidden;white-space:nowrap;margin:4vh 0 0}
+.marquee:hover div{animation-play-state:paused}
 .marquee div{display:inline-block;animation:scroll 22s linear infinite;font-family:ui-monospace,monospace;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
 @keyframes scroll{to{transform:translateX(-50%)}}
-.reveal{opacity:0;transform:translateY(36px);transition:opacity .9s cubic-bezier(.16,1,.3,1),transform .9s cubic-bezier(.16,1,.3,1)}
+.reveal{opacity:0;transform:translateY(36px);transition:opacity .9s cubic-bezier(.22,1,.36,1),transform .9s cubic-bezier(.22,1,.36,1)}
 .reveal.in{opacity:1;transform:none}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);border-left:1px solid var(--line);margin:8vh 0 0}
 .cell{border-right:1px solid var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:28px 24px 36px;min-height:210px;position:relative;transition:background .4s,color .4s}
@@ -59,7 +60,7 @@ h1 em{font-style:normal;color:transparent;-webkit-text-stroke:2px var(--ink)}
 .big{font-size:clamp(30px,3.4vw,44px);font-weight:600;letter-spacing:-.03em;line-height:1.05;margin:52px 0 12px;word-break:break-all}
 .mut{color:var(--mut);font-size:14px;line-height:1.6;transition:color .4s}
 .bar{height:3px;background:var(--line);margin:16px 0 6px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width 1.2s cubic-bezier(.16,1,.3,1)}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
 section{padding:11vh 0 0}
 .sec-head{display:flex;align-items:baseline;gap:24px;border-bottom:1px solid var(--ink);padding-bottom:18px}
 .sec-head .no{font-family:ui-monospace,monospace;font-size:12px;color:var(--accent)}
@@ -70,7 +71,14 @@ select:hover{background:var(--ink);color:var(--paper)}
 button{font-size:14px;font-weight:500;border-radius:999px;padding:13px 28px;cursor:pointer;border:1px solid var(--ink);background:transparent;color:var(--ink);transition:background .3s,color .3s,transform .15s;will-change:transform}
 button.cta{background:var(--ink);color:var(--paper)}
 button:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+button:active{transform:scale(.97)}
 button:disabled{opacity:.35;cursor:default}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.15s!important;transition-duration:.15s!important}
+ h1 .line span{transform:none}.hero p{opacity:1}
+ .reveal{opacity:1;transform:none}
+ .marquee div{animation:none}
+ button:active{transform:none}}
 .result-num{font-size:clamp(72px,11vw,160px);font-weight:600;letter-spacing:-.04em;line-height:1}
 .result-num small{font-size:20px;color:var(--mut);letter-spacing:0}
 pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-size:15px;line-height:1.75;color:#3d3d3a;margin-top:28px}
@@ -79,7 +87,7 @@ pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-si
 .sweep-row:hover{padding-left:14px}
 .sweep-row .ctx{font-family:ui-monospace,monospace}
 .sweep-track{height:2px;background:var(--line);position:relative}
-.sweep-fill{position:absolute;left:0;top:-1px;height:4px;background:var(--ink);width:0;transition:width 1.1s cubic-bezier(.16,1,.3,1)}
+.sweep-fill{position:absolute;left:0;top:-1px;height:4px;background:var(--ink);width:0;transition:width 1.1s cubic-bezier(.22,1,.36,1)}
 .sweep-row.best .sweep-fill{background:var(--accent)}
 .sweep-row.best .ctx{color:var(--accent);font-weight:600}
 .badge{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;padding:3px 12px;font-size:12px;margin-left:10px;vertical-align:2px}
@@ -89,7 +97,7 @@ pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-si
 .feat:hover{background:var(--ink);color:var(--paper)}
 .feat:hover .mut{color:#b9b9b4}.feat:hover .tag{color:var(--accent)}
 .feat h3{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:40px 0 10px}
-.view{animation:viewin .7s cubic-bezier(.16,1,.3,1)}
+.view{animation:viewin .7s cubic-bezier(.22,1,.36,1)}
 @keyframes viewin{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
 @media(max-width:900px){.feat-grid{grid-template-columns:repeat(2,1fr)}.nav-links{gap:16px}}
 @media(max-width:560px){.feat-grid{grid-template-columns:1fr}}
@@ -106,7 +114,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">面向消费级显卡 · 本地优先 · 云端兜底</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑在它<em>该有</em>的速度。</span></span></h1>
-<p>自动检测硬件、压测、诊断 KV Cache 溢出，一键固化最优配置；复杂问题交给 OpenCSG 云端模型解释。</p>
+<p>显存只有 8GB 的夜晚，模型不该在 CPU 上排队。看清硬件，量出瓶颈，把配置调回它本来的样子；想不通的，交给云端慢慢解释。</p>
 </header>
 <div class="marquee"><div id="mq"></div></div>
 <div class="grid reveal">
@@ -114,10 +122,10 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <div class="cell"><span class="tag">VRAM · 显存</span><span class="idx">02</span><div id="gpu"></div></div>
  <div class="cell"><span class="tag">Models · 本地模型</span><span class="idx">03</span><div id="models"></div></div>
  <div class="cell"><span class="tag">Backends · 推理后端</span><span class="idx">04</span><div id="backends"></div></div>
-</div><section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>它能做什么</h2></div>
+</div><section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>安静地，做完这些事</h2></div>
 <div class="feat-grid" id="feat-grid-home"></div></section></div>
 <div class="view" id="view-bench" hidden><section>
-<div class="sec-head"><span class="no">/ 01</span><h2>压测与诊断</h2></div>
+<div class="sec-head"><span class="no">/ 01</span><h2>量一量，它跑多快</h2></div>
 <div class="row">
  <select id="model"></select>
  <label class="mut">上下文 <select id="ctx">
@@ -126,18 +134,18 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <button id="run" class="cta magnetic">开始压测</button>
  <button id="explain" class="magnetic" disabled>云端智能解释</button>
 </div>
-<div id="result" class="mut">选择模型与上下文后开始压测。建议先用默认大上下文测一次，再用推荐值对比。</div>
+<div id="result" class="mut">选一个模型，选一段上下文。先让它用默认的方式跑，再换推荐值——差距自己会说话。</div>
 </section></div><div class="view" id="view-sweep" hidden><section>
-<div class="sec-head"><span class="no">/ 02</span><h2>多档扫描</h2></div>
+<div class="sec-head"><span class="no">/ 02</span><h2>五档之间，找平衡</h2></div>
 <div class="row">
  <select id="sweep-model"></select>
  <button id="sweep-run" class="cta magnetic">开始扫描</button>
- <span class="mut">五档上下文 · 速度与 CPU 卸载对比 · 约 1–2 分钟</span>
+ <span class="mut">五档上下文，依次量过 · 约 1–2 分钟</span>
 </div>
-<div id="sweep-result"><p class="mut">扫描结果将以图表呈现，最优档位自动标记。</p></div>
+<div id="sweep-result"><p class="mut">结果会排成一列，最合适的那一档，自己会亮起来。</p></div>
 </section></div>
 <div class="view" id="view-features" hidden><section>
-<div class="sec-head"><span class="no">/ 03</span><h2>全部功能</h2></div>
+<div class="sec-head"><span class="no">/ 03</span><h2>全部，都在这里</h2></div>
 <div class="feat-grid" id="feat-grid"></div>
 </section></div>
 <footer><span class="tag">LocalPilot — 开放引力 OPC 先锋挑战赛（盐城站）</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
@@ -209,15 +217,15 @@ $('sweep-run').onclick=async()=>{
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 const FEATURES=[
- ["检测画像","硬件画像 + 显存账本","看清显卡带宽、能力分级与显存去向，下载模型前就选对规模与量化。"],
- ["压测诊断","KV Cache 溢出诊断","实测速度与 CPU 卸载，定位溢出原因，运行前还能预测是否必然溢出。"],
- ["多档扫描","一条命令找甜点位","五档上下文自动扫描，速度与上下文兼顾的最优配置直接给出。"],
- ["量化对比","Q4 / Q5 取舍","固定上下文同题压测，升一档量化值不值，数据说话。"],
- ["一键固化","最优配置固化","生成优化变体与三档配置档位，可复现、可分享。"],
- ["运行时守护","温度与显存监控","降频与 OOM 风险提前告警，配置漂移自动检测。"],
- ["多后端","Ollama / LM Studio / llama.cpp / vLLM","主流部署方式一键识别，GGUF 文件直接解析推荐。"],
- ["云端兜底","OpenCSG 平台模型","本地优先，超长或失败自动上云，隐私模式永不上云。"],
- ["一条命令","setup 全流程","检测到冒烟六步自动完成，新用户零门槛。"]];
+ ["检测画像","先看清这张卡","带宽、分级、显存的去向。下载之前，心里先有数。"],
+ ["压测诊断","慢，总有原因","速度与卸载一起量，溢出在哪里，一眼可见；还没运行，也能预知。"],
+ ["多档扫描","五档之间","上下文一档档试过去，速度与空间的平衡点，自己浮出来。"],
+ ["量化对比","Q4，还是 Q5","同样的题，两种分量。升一档值不值，数字不撒谎。"],
+ ["一键固化","把答案留下来","调好的配置固化成变体，下次打开，还是这个速度。"],
+ ["运行时守护","夜里也有人看着","温度、显存、漂移——出问题之前，先有一声提醒。"],
+ ["多后端","不挑工具","Ollama、LM Studio、llama.cpp、vLLM，谁在运行，谁被认出来。"],
+ ["云端兜底","本地优先","跑不动的长题，透明地交给云端；不想上云的，永远留在本地。"],
+ ["一条命令","从检测到可用","六步，一条命令。新机器的第一晚，不该耗在调参上。"]];
 const featHTML=FEATURES.map((f,i)=>`<div class="feat"><span class="tag">${f[0]}</span><span class="idx" style="float:right;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)">${String(i+1).padStart(2,'0')}</span><h3>${f[1]}</h3><p class="mut">${f[2]}</p></div>`).join('');
 $('feat-grid').innerHTML=featHTML;$('feat-grid-home').innerHTML=featHTML;
 function route(){
