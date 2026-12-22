@@ -126,3 +126,15 @@ class PageScriptTest(unittest.TestCase):
         from localpilot.web import PAGE
         self.assertNotIn("join('\n')", PAGE)
         self.assertIn(r"join('\n')", PAGE)
+
+
+class LedgerTest(unittest.TestCase):
+    def test_ledger_rows(self):
+        from localpilot import ledger
+        rows = ledger.build_ledger(vram_total_mib=8188, vram_used_mib=7359,
+                                   weights_bytes=5029118464, size_bytes=5988784536,
+                                   size_vram_bytes=5988784536, num_ctx=8192)
+        self.assertEqual([r["kind"] for r in rows], ["实测", "估算", "预留", "实测"])
+        self.assertEqual(rows[0]["mib"], 4796)
+        self.assertIn("显存账本", ledger.render_text(rows, 8188))
+        self.assertIn("<svg", ledger.render_svg(rows, 8188, "显存账本", "结论"))

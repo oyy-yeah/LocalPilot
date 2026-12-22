@@ -213,7 +213,7 @@ $('run').onclick=async()=>{
  +metric('打字速度',`${m.speed} / 这台电脑最多约 ${m.speed_ceiling} 字每秒`,speedPct,
    speedPct>=75?'已经接近这台电脑的上限了。':'离上限还有距离，多半是显存不够用。',lvl(speedPct))
  +metric('显存占用',`${m.vram_used_mib} / ${m.vram_total_mib} MiB`,vramPct,
-   vramPct>=92?'快满了。再开别的软件，或者把记忆调长，就容易卡。':'还有余量，日常使用够了。',vramPct>=92?'bad-m':vramPct>=85?'warn-m':'good')
+   vramPct>=92?'快满了。再开别的软件，或者把记忆调长，就容易卡。':vramPct>=85?'已经用了九成。日常够用，但别再往里塞了。':'还有余量，日常使用够了。',vramPct>=92?'bad-m':vramPct>=85?'warn-m':'good')
  +metric('显卡在干活的比例',`${Math.round(gpuPct)}%`,gpuPct,
    gpuPct>=99?'模型全部住在显卡里，这是最快的状态。':'有一部分被挤到内存里慢慢算，这是变慢的主因。',lvl(gpuPct))
  +metric('能记住多长的对话',`${m.num_ctx} / 最多 ${m.ctx_max} 字`,ctxPct,

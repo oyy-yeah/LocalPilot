@@ -1,33 +1,49 @@
-# LocalPilot
+# LocalPilot — Ollama 爆显存（OOM）诊断与显存账本
 
-面向消费级显卡的本地大模型推理调优 Agent——本地推理的“自动驾驶”层。
+本地模型的显存账本与溢出诊断。跑着跑着突然 out of memory，不知道显存去哪了？一条命令看懂。
 
-许多学生和独立开发者想在笔记本上本地运行大模型，但 8GB 左右显存常导致生成卡顿、模型层被卸载到 CPU，用户难以判断问题来自量化等级、上下文长度还是 KV Cache 溢出。LocalPilot 把“检测 → 推荐 → 压测 → 诊断 → 固化 → 守护”这条链路自动化：先看清你的硬件能跑什么，再实测找到最优配置并固化下来，本地跑不动时透明地路由到 OpenCSG 社区平台模型兜底。
+```powershell
+python -m localpilot diagnose --png ledger.png
+```
 
-实测案例（RTX 4060 Laptop 8GB + Qwen3-8B Q4_K_M）：默认 40960 上下文时生成速度 13.33 tokens/s，46% 的层被卸载至 CPU；诊断为 KV Cache 溢出并将上下文调整为 8192 后，速度提升至 43.88 tokens/s（约 3.3 倍），模型全部进入 GPU。五档上下文扫描（4096 / 8192 / 16384 / 32768 / 40960）确认 8192 为该机器的最优档位。
+输出人话结论 + 显存账本 + 修复建议：
+
+```
+它被显存拖住了。调一调，速度能回来一大截。
+打字速度 12.38 字/秒 · 显卡在干活的比例 54%
+
+显存账本（你的显存去哪了）
+模型权重            4796 MiB  58.6% [实测]
+对话记忆（40960 字）  4575 MiB  55.9% [估算]  ← 溢出的主因
+其他程序与框架开销    1648 MiB  20.1% [预留]
+剩余空间             829 MiB  10.1% [实测]
+```
+
+账本数字分三档标注：**实测**（传感器读数）、**估算**（总占用减权重）、**预留**（框架开销区间）。不装懂，误差写在脸上。
+
+诊断之后，修复是一条命令：
+
+```powershell
+python -m localpilot optimize --model <模型名> --apply   # 调到平衡点并固化
+python -m localpilot diagnose --explain                  # 云端模型生成人话修复步骤
+```
+
+实测案例（RTX 4060 Laptop 8GB + Qwen3-8B Q4_K_M）：默认 40960 上下文仅 12.38 tokens/s，诊断定位为对话记忆溢出、46% 被挤到 CPU；调至 8192 后 40.89 tokens/s，约 3.3 倍，模型全部住进显卡。
+
+## 隐私契约
+
+云端解释只发送诊断摘要：硬件型号、配置参数、显存分解数字。**不含你的对话内容、文件路径、用户名和模型权重。**发送前会打印摘要全文让你确认；默认不自动上传。
 
 ## 快速开始
 
-零第三方依赖，Python 3.10+ 即可。新用户一条命令完成全流程（硬件检测 → 能力画像 → 模型推荐 → 五档扫描 → 固化变体并导出三档配置 → 冒烟测试）：
+零第三方依赖，Python 3.10+ 即可（账本 PNG 导出可选 Pillow，没有则自动存 SVG）。
 
 ```powershell
-python -m localpilot setup
+python -m localpilot diagnose     # 一条命令诊断（主推）
+python -m localpilot serve        # Web 仪表盘 http://127.0.0.1:8765
 ```
 
-或分步使用：
-
-```powershell
-python -m localpilot doctor        # 检测设备、显存与本地模型
-python -m localpilot profile       # 硬件画像与显存账本
-python -m localpilot recommend     # 按显存推荐模型规模与量化
-python -m localpilot sweep --model modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M
-python -m localpilot optimize --model modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M --apply
-python -m localpilot serve --port 8765
-```
-
-浏览器打开 http://127.0.0.1:8765 使用 Web 仪表盘（设备 / 显存 / 本地模型 / 推理后端四张卡片 + 压测诊断）。
-
-## 功能
+## 全部功能（附属命令）
 
 ### 检测与画像
 - **硬件检测**（`doctor`）：GPU 型号、显存总量/占用、内存、系统信息

@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import backends, cloud, diagnose as diag, gguf, guard as guard_mod, hardware, history, ollama_client, openai_bench, profile as profile_mod, quant as quant_mod, recommend as recommend_mod, router as router_mod, report as report_mod, web
+from . import backends, cloud, diagnose as diag, ledger as ledger_mod, gguf, guard as guard_mod, hardware, history, ollama_client, openai_bench, profile as profile_mod, quant as quant_mod, recommend as recommend_mod, router as router_mod, report as report_mod, web
 
 
 def _print_json(data: dict) -> None:
@@ -39,6 +39,64 @@ def cmd_doctor(_args) -> int:
     except ollama_client.OllamaError as exc:
         print(f"\n{exc}", file=sys.stderr)
         return 1
+    return 0
+
+
+def cmd_diagnose(args) -> int:
+    """一条命令诊断：人话结论 + 显存账本 + 修复建议。"""
+    gpus = hardware.detect_gpus()
+    if not gpus:
+        print("未检测到 NVIDIA 显卡，无法诊断显存。", file=sys.stderr)
+        return 1
+    gpu = gpus[0]
+    try:
+        models = ollama_client.list_models()
+    except ollama_client.OllamaError as exc:
+        print(f"Ollama 没在运行：{exc}\n先启动 Ollama，再运行 diagnose。", file=sys.stderr)
+        return 1
+    if not models:
+        print("Ollama 里还没有模型。先 ollama pull 一个，再来诊断。", file=sys.stderr)
+        return 1
+    model = args.model or models[0]["name"]
+    weights = next((m.get("size_bytes") for m in models if m["name"] == model), None)
+    print(f"正在诊断 {model}（记忆长度 {args.num_ctx} 字）…")
+    bench = ollama_client.benchmark(model, num_ctx=args.num_ctx, num_predict=64)
+    gpus = hardware.detect_gpus()
+    gpu = gpus[0] if gpus else gpu
+    diagnosis = diag.diagnose(
+        vram_total_mib=gpu.vram_total_mib, vram_used_mib=gpu.vram_used_mib,
+        model_name=model, weights_bytes=weights, size_bytes=bench.size_bytes,
+        size_vram_bytes=bench.size_vram_bytes, num_ctx=args.num_ctx,
+        eval_tokens_per_sec=bench.eval_tokens_per_sec)
+    verdict = {"ok": "它跑得很好，什么都不用改。",
+               "warn": "能跑，但有点挤。调一调，会顺很多。",
+               "critical": "它被显存拖住了。调一调，速度能回来一大截。"}[diagnosis.level]
+    print(f"\n{verdict}")
+    print(f"打字速度 {bench.eval_tokens_per_sec} 字/秒 · "
+          f"显卡在干活的比例 {round((1 - (bench.cpu_offload_ratio or 0)) * 100)}%\n")
+    rows = ledger_mod.build_ledger(
+        vram_total_mib=gpu.vram_total_mib, vram_used_mib=gpu.vram_used_mib,
+        weights_bytes=weights, size_bytes=bench.size_bytes,
+        size_vram_bytes=bench.size_vram_bytes, num_ctx=args.num_ctx)
+    print(ledger_mod.render_text(rows, gpu.vram_total_mib))
+    if diagnosis.recommendations:
+        print("\n可以这样修：")
+        for rec in diagnosis.recommendations:
+            print(f"  · {rec}")
+    if diagnosis.recommended_num_ctx and diagnosis.level != "ok":
+        print(f"\n一条命令修复：python -m localpilot optimize --model {model} --apply")
+    if args.png:
+        saved = ledger_mod.save_image(rows, gpu.vram_total_mib,
+                                      "显存账本", verdict, args.png)
+        print(f"\n账本图已保存 {saved}，可以发到群里。")
+    if args.explain:
+        summary = cloud.build_summary(model, bench.to_dict(), diagnosis.to_dict())
+        print("\n将发送给云端模型的诊断摘要全文（只含硬件与配置数字，"
+              "不含你的对话、文件路径和用户名）：")
+        print(summary)
+        result = cloud.explain(summary)
+        print(f"\n云端解释（{result['model']}，{result['latency_seconds']}s）：")
+        print(result["explanation"])
     return 0
 
 
@@ -522,6 +580,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="localpilot", description="本地推理调优 Agent")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    diagnose_cmd = sub.add_parser("diagnose", help="一条命令诊断：为什么慢/为什么爆显存 + 显存账本")
+    diagnose_cmd.add_argument("--model", default=None, help="模型名，默认第一个")
+    diagnose_cmd.add_argument("--num-ctx", type=int, default=8192)
+    diagnose_cmd.add_argument("--png", default=None, help="把账本导出成图片，如 ledger.png")
+    diagnose_cmd.add_argument("--explain", action="store_true",
+                              help="把诊断摘要发给 OpenCSG 云端模型生成修复步骤")
+    diagnose_cmd.set_defaults(func=cmd_diagnose)
     sub.add_parser("doctor", help="检测设备、显存与本地模型").set_defaults(func=cmd_doctor)
 
     bench = sub.add_parser("bench", help="基准测试并诊断瓶颈")
