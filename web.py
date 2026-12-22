@@ -1,0 +1,757 @@
+"""LocalPilot Web 仪表盘：标准库 http.server，零依赖。
+
+本地运行：python -m localpilot serve --port 8765
+后续上服务器时同一入口即可，云端部署只展示界面与云端模型功能，
+硬件检测/压测在用户本地 Agent 上完成。
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from collections import defaultdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from . import backends, cloud, diagnose as diag, hardware, ledger as ledger_mod, ollama_client
+
+PAGE = """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalPilot — 本地模型的显存账本与溢出诊断</title>
+<style>
+:root{--ink:#0a0a0a;--paper:#f4f4f2;--mut:#8a8a86;--line:#dcdcd8;--accent:#2b4bff;--ok:#0a7d4f;--warn:#b25e00;--bad:#c62828}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--paper);color:var(--ink);font-family:Inter,Arial,"Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;overflow-x:hidden}
+@media(pointer:coarse){body{cursor:auto}#cursor{display:none}}
+#cursor{position:fixed;width:14px;height:14px;border:1.5px solid var(--ink);border-radius:50%;pointer-events:none;z-index:99;transform:translate(-50%,-50%);transition:width .25s,height .25s,background .25s;mix-blend-mode:difference;border-color:#fff}
+#cursor.big{width:64px;height:64px;background:#fff}
+#progress{position:fixed;top:0;left:0;height:2px;background:var(--accent);width:0;z-index:98}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:22px 0;mix-blend-mode:difference;color:#fff}
+.logo{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut)}
+.nav-links{display:flex;gap:28px}
+.nav-links a{color:#fff;text-decoration:none;font-size:14px;font-weight:500;position:relative;padding:4px 0}
+.nav-links a::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:0;background:#fff;transition:width .35s cubic-bezier(.22,1,.36,1)}
+.nav-links a:hover::after,.nav-links a.active::after{width:100%}
+.hero{padding:9vh 0 6vh}
+.hero .tag{display:block;margin-bottom:28px}
+h1{font-size:clamp(56px,10.5vw,148px);line-height:.98;font-weight:600;letter-spacing:-.035em}
+h1 .line{display:block;overflow:hidden}
+h1 .line span{display:inline-block;transform:translateY(110%);animation:rise 1s cubic-bezier(.22,1,.36,1) forwards}
+h1 .line:nth-child(2) span{animation-delay:.12s}
+h1 em{font-style:normal;color:transparent;-webkit-text-stroke:2px var(--ink)}
+@keyframes rise{to{transform:translateY(0)}}
+.hero p{margin-top:36px;font-size:19px;line-height:1.55;max-width:560px;color:#3d3d3a;opacity:0;animation:fade 1s .5s forwards}
+@keyframes fade{to{opacity:1}}
+.marquee{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0;overflow:hidden;white-space:nowrap;margin:4vh 0 0}
+.marquee:hover div{animation-play-state:paused}
+.marquee div{display:inline-block;animation:scroll 22s linear infinite;font-family:ui-monospace,monospace;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
+@keyframes scroll{to{transform:translateX(-50%)}}
+.reveal{opacity:0;transform:translateY(36px);transition:opacity .9s cubic-bezier(.22,1,.36,1),transform .9s cubic-bezier(.22,1,.36,1)}
+.reveal.in{opacity:1;transform:none}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);border-left:1px solid var(--line);margin:8vh 0 0}
+.cell{border-right:1px solid var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:28px 24px 36px;min-height:210px;position:relative;transition:background .4s,color .4s}
+.cell:hover{background:var(--ink);color:var(--paper)}
+.cell:hover .mut{color:#b9b9b4}.cell:hover .tag{color:#b9b9b4}
+.cell .idx{position:absolute;top:24px;right:24px;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)}
+.big{font-size:clamp(30px,3.4vw,44px);font-weight:600;letter-spacing:-.03em;line-height:1.05;margin:52px 0 12px;word-break:break-all}
+.mut{color:var(--mut);font-size:14px;line-height:1.6;transition:color .4s}
+.bar{height:3px;background:var(--line);margin:16px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
+section{padding:11vh 0 0}
+.sec-head{display:flex;align-items:baseline;gap:24px;border-bottom:1px solid var(--ink);padding-bottom:18px}
+.sec-head .no{font-family:ui-monospace,monospace;font-size:12px;color:var(--accent)}
+h2{font-size:clamp(38px,5.5vw,72px);font-weight:600;letter-spacing:-.03em;line-height:1}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:36px 0}
+select{background:transparent;color:var(--ink);border:1px solid var(--ink);border-radius:999px;padding:12px 20px;font-size:14px;cursor:pointer;transition:background .3s,color .3s}
+select:hover{background:var(--ink);color:var(--paper)}
+button{font-size:14px;font-weight:500;border-radius:999px;padding:13px 28px;cursor:pointer;border:1px solid var(--ink);background:transparent;color:var(--ink);transition:background .3s,color .3s,transform .15s;will-change:transform}
+button.cta{background:var(--ink);color:var(--paper)}
+button:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.35;cursor:default}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.15s!important;transition-duration:.15s!important}
+ h1 .line span{transform:none}.hero p{opacity:1}
+ .reveal{opacity:1;transform:none}
+ .marquee div{animation:none}
+ button:active{transform:none}}
+.result-num{font-size:clamp(72px,11vw,160px);font-weight:600;letter-spacing:-.04em;line-height:1}
+.result-num small{font-size:20px;color:var(--mut);letter-spacing:0}
+pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-size:15px;line-height:1.75;color:#3d3d3a;margin-top:28px}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.critical{color:var(--bad)}
+.sweep-row{display:grid;grid-template-columns:120px 1fr 200px;gap:20px;align-items:center;padding:22px 0;border-bottom:1px solid var(--line);font-size:15px;transition:padding-left .35s}
+.sweep-row:hover{padding-left:14px}
+.sweep-row .ctx{font-family:ui-monospace,monospace}
+.sweep-track{height:2px;background:var(--line);position:relative}
+.sweep-fill{position:absolute;left:0;top:-1px;height:4px;background:var(--ink);width:0;transition:width 1.1s cubic-bezier(.22,1,.36,1)}
+.sweep-row.best .sweep-fill{background:var(--accent)}
+.sweep-row.best .ctx{color:var(--accent);font-weight:600}
+.badge{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;padding:3px 12px;font-size:12px;margin-left:10px;vertical-align:2px}
+.feat-grid{display:grid;grid-template-columns:repeat(3,1fr);border-left:1px solid var(--line);margin-top:48px}
+.feat{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:30px 26px 38px;transition:background .4s,color .4s}
+.feat:nth-child(-n+3){border-top:1px solid var(--line)}
+.feat:hover{background:var(--ink);color:var(--paper)}
+.feat:hover .mut{color:#b9b9b4}.feat:hover .tag{color:var(--accent)}
+.feat h3{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:40px 0 10px}
+.view{animation:viewin .7s cubic-bezier(.22,1,.36,1)}
+@keyframes viewin{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+@media(max-width:900px){.feat-grid{grid-template-columns:repeat(2,1fr)}.nav-links{gap:16px}}
+@media(max-width:560px){.feat-grid{grid-template-columns:1fr}}
+.metric{padding:20px 0;border-bottom:1px solid var(--line)}
+.metric .m-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.metric .m-name{font-size:16px;font-weight:600}
+.metric .m-val{font-family:ui-monospace,monospace;font-size:14px;color:var(--mut)}
+.metric .m-track{height:8px;background:var(--line);border-radius:999px;margin:12px 0 8px;overflow:hidden}
+.metric .m-fill{height:100%;background:var(--ink);border-radius:999px;width:0;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
+.metric.ledger-est .m-fill{background:var(--accent)}.metric.ledger-res .m-fill{background:var(--mut)}
+.metric.good .m-fill{background:var(--ok)}.metric.warn-m .m-fill{background:var(--warn)}.metric.bad-m .m-fill{background:var(--bad)}
+.opt-panel{border:1px solid var(--ink);border-radius:22px;padding:28px;margin-top:36px;animation:viewin .6s cubic-bezier(.22,1,.36,1)}
+.opt{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.opt:last-of-type{border-bottom:0}
+.opt input{width:20px;height:20px;accent-color:var(--accent);margin-top:2px;cursor:pointer}
+.opt b{font-size:16px}.opt p{margin-top:4px}
+footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.sweep-row{grid-template-columns:84px 1fr 140px}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{padding:0 20px}}
+</style></head><body>
+<div id="progress"></div>
+<div class="wrap">
+<nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a></div></nav>
+<div class="view" id="view-home"><header class="hero">
+<span class="tag">Ollama · 显存账本 · 溢出诊断</span>
+<h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
+<p>显存只有 8GB 的夜晚，模型被挤出显卡时，不必猜。权重、对话记忆、其他开销，一笔一笔排开；调优，是看懂之后的事。</p>
+</header>
+<div class="marquee"><div id="mq"></div></div>
+<div class="grid reveal">
+ <div class="cell"><span class="tag">Device · 设备</span><span class="idx">01</span><div id="sys"></div></div>
+ <div class="cell"><span class="tag">VRAM · 显存</span><span class="idx">02</span><div id="gpu"></div></div>
+ <div class="cell"><span class="tag">Models · 本地模型</span><span class="idx">03</span><div id="models"></div></div>
+ <div class="cell"><span class="tag">Backends · 推理后端</span><span class="idx">04</span><div id="backends"></div></div>
+</div><section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>安静地，做完这些事</h2></div>
+<div class="feat-grid" id="feat-grid-home"></div></section></div>
+<div class="view" id="view-bench" hidden><section>
+<div class="sec-head"><span class="no">/ 01</span><h2>量一量，它跑多快</h2></div>
+<div class="row">
+ <select id="model"></select>
+ <label class="mut">上下文 <select id="ctx">
+  <option>2048</option><option>4096</option><option selected>8192</option>
+  <option>16384</option><option>32768</option><option>40960</option></select></label>
+ <button id="run" class="cta magnetic">开始压测</button>
+ <button id="explain" class="magnetic" disabled>云端智能解释</button>
+</div>
+<div id="result" class="mut">选一个模型，选一段上下文。先让它用默认的方式跑，再换推荐值——差距自己会说话。</div>
+<h3 style="font-size:26px;margin:72px 0 6px">运行之前</h3>
+<div class="row"><label class="mut">记忆 <select id="predict-ctx"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option><option>40960</option></select></label>
+<button id="predict-run">预判</button><span id="predict-result" class="mut"></span></div>
+</section></div><div class="view" id="view-sweep" hidden><section>
+<div class="sec-head"><span class="no">/ 02</span><h2>五档之间，找平衡</h2></div>
+<div class="row">
+ <select id="sweep-model"></select>
+ <button id="sweep-run" class="cta magnetic">开始扫描</button>
+ <span class="mut">五档上下文，依次量过 · 约 1–2 分钟</span>
+</div>
+<div id="sweep-result"><p class="mut">结果会排成一列，最合适的那一档，自己会亮起来。</p></div>
+</section></div>
+<div class="view" id="view-quant" hidden><section>
+<div class="sec-head"><span class="no">/ 03</span><h2>Q4，还是 Q5</h2></div>
+<div class="row"><button id="quant-run" class="cta magnetic">同题对比</button><span class="mut">同样的题，两种分量</span></div>
+<div id="quant-result"></div>
+<h3 style="font-size:26px;margin:72px 0 6px">这张卡，适合什么</h3>
+<div id="recommend-result"></div>
+</section></div>
+<div class="view" id="view-machine" hidden><section>
+<div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
+<div id="machine-body"><p class="mut"><span class="spin"></span>读取中…大概 2 分钟</p></div>
+</section></div>
+<footer><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
+</div><script>
+const $=id=>document.getElementById(id);let last=null;
+const words="LEDGER — DIAGNOSE — EXPLAIN — OPTIMIZE — ";
+$('mq').textContent=words.repeat(6);
+
+addEventListener('scroll',()=>{const h=document.documentElement;
+ $('progress').style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'},{passive:true});
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:0,rootMargin:'0px 0px -8% 0px'});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+setTimeout(()=>document.querySelectorAll('.reveal').forEach(el=>{const r=el.getBoundingClientRect();if(r.top<innerHeight)el.classList.add('in')}),600);
+document.querySelectorAll('.magnetic').forEach(btn=>{
+ btn.addEventListener('mousemove',e=>{const r=btn.getBoundingClientRect();
+  btn.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.25}px,${(e.clientY-r.top-r.height/2)*.35}px)`});
+ btn.addEventListener('mouseleave',()=>btn.style.transform='');});
+function countUp(el,target,dec=2){const t0=performance.now(),dur=1100;
+ function step(t){const p=Math.min((t-t0)/dur,1),e=1-Math.pow(1-p,3);
+  el.textContent=(target*e).toFixed(dec);if(p<1)requestAnimationFrame(step)}
+ requestAnimationFrame(step)}
+async function load(){
+ const d=await (await fetch('api/doctor')).json();
+ const s=d.system;$('sys').innerHTML=`<div class="big">${s.os}</div><p class="mut">CPU 核心 ${s.cpu_count} · 内存 ${s.memory_gb} GB</p>`;
+ const g=s.gpus[0];
+ $('gpu').innerHTML=g?`<div class="big"><span id="vram-n">0</span><span style="font-size:16px;color:var(--mut)"> / ${g.vram_total_mib} MiB</span></div>
+  <div class="bar"><i id="vram-bar"></i></div><p class="mut">${g.name}</p>`:'<div class="big">—</div><p class="mut">未检测到 NVIDIA 显卡</p>';
+ if(g){countUp($('vram-n'),g.vram_used_mib,0);
+  requestAnimationFrame(()=>$('vram-bar').style.width=(g.vram_used_mib/g.vram_total_mib*100)+'%');}
+ $('models').innerHTML=d.models.length?d.models.map(m=>`<div class="big" style="font-size:26px;margin:52px 0 6px">${m.name.split('/').pop()}</div><p class="mut">${m.parameter_size||''} ${m.quantization||''}</p>`).join(''):'<div class="big">—</div><p class="mut">未检测到 Ollama 模型</p>';
+ const bk=(d.backends||[]).map(b=>`<div class="big" style="font-size:26px;margin:52px 0 6px">${b.name}</div><p class="mut">${b.base} · ${b.models.length} 个模型</p>`).join('');
+ const gg=(d.gguf_files||[]).length?`<p class="mut">GGUF 文件 ${d.gguf_files.length} 个</p>`:'';
+ $('backends').innerHTML=(bk||'<div class="big">—</div><p class="mut">未检测到推理后端</p>')+gg;
+ const opts=d.models.map(m=>`<option>${m.name}</option>`).join('');
+ $('model').innerHTML=opts;$('sweep-model').innerHTML=opts;
+}
+$('run').onclick=async()=>{
+ $('run').disabled=true;$('result').innerHTML='<span class="spin"></span>压测中，模型生成需要一些时间…';
+ const q=new URLSearchParams({model:$('model').value,num_ctx:$('ctx').value});
+ const d=await (await fetch('api/bench?'+q)).json();last=d;$('run').disabled=false;
+ if(d.error){$('result').textContent=d.error;return}
+ const b=d.bench,g=d.diagnosis,m=d.metrics||{};$('explain').disabled=false;
+ const pct=(v,max)=>max?Math.min(v/max*100,100):0;
+ const lvl=p=>p>=85?'good':p>=60?'warn-m':'bad-m';
+ const speedPct=pct(m.speed,m.speed_ceiling);
+ const vramPct=pct(m.vram_used_mib,m.vram_total_mib);
+ const gpuPct=(m.gpu_ratio||0)*100;
+ const ctxPct=pct(m.num_ctx,m.ctx_max);
+ const verdict=g.level==='ok'?'跑得顺。':g.level==='warn'?'有点挤。':'被显存拖住了。';
+ const metric=(name,val,p,note,cls)=>`<div class="metric ${cls}"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">${val}</span></div><div class="m-track"><div class="m-fill" data-w="${p}"></div></div></div>`;
+ const ledgerRows=(d.ledger||[]).map(r=>{const p=d.vram_total_mib?r.mib/d.vram_total_mib*100:0;
+  const cls=r.kind==='估算'?'ledger-est':r.kind==='预留'?'ledger-res':'';
+  return `<div class="metric ${cls}"><div class="m-head"><span class="m-name">${r.name}</span><span class="m-val">${r.mib} MiB · ${p.toFixed(1)}% · ${r.kind}</span></div><div class="m-track"><div class="m-fill" data-w="${p}"></div></div></div>`;}).join('');
+ $('result').innerHTML=`<div class="result-num"><span id="speed-n">0</span><small> 字/秒</small></div>
+ <p style="font-size:20px;font-weight:600;margin:18px 0 8px">${verdict}</p>`
+ +metric('打字速度',`${m.speed} / 这台电脑最多约 ${m.speed_ceiling} 字每秒`,speedPct,
+   speedPct>=75?'已经接近这台电脑的上限了。':'离上限还有距离，多半是显存不够用。',lvl(speedPct))
+ +metric('显存占用',`${m.vram_used_mib} / ${m.vram_total_mib} MiB`,vramPct,
+   vramPct>=92?'快满了。再开别的软件，或者把记忆调长，就容易卡。':vramPct>=85?'已经用了九成。日常够用，但别再往里塞了。':'还有余量，日常使用够了。',vramPct>=92?'bad-m':vramPct>=85?'warn-m':'good')
+ +metric('显卡在干活的比例',`${Math.round(gpuPct)}%`,gpuPct,
+   gpuPct>=99?'模型全部住在显卡里，这是最快的状态。':'有一部分被挤到内存里慢慢算，这是变慢的主因。',lvl(gpuPct))
+ +metric('能记住多长的对话',`${m.num_ctx} / 最多 ${m.ctx_max} 字`,ctxPct,
+   '记得越长，占的显存越多。够用就好，不必拉满。','good')
+ +`<h3 style="font-size:26px;margin:56px 0 6px">显存账本</h3><p class="mut" style="margin-bottom:12px">实测 · 估算 · 预留</p>`+ledgerRows
+ +`<div class="row"><button id="opt-open" class="cta magnetic">帮我优化</button>
+   <button id="detail-toggle">看详细数据</button></div>
+   <div id="opt-panel"></div><div id="detail" hidden style="margin-top:36px">${g.findings.map(f=>`<div class="metric"><span style="font-size:17px">${f}</span></div>`).join('')}<p class="tag" style="margin:32px 0 4px">建议</p>${g.recommendations.map(f=>`<div class="metric"><span style="font-size:17px">${f}</span></div>`).join('')}</div>`;
+ countUp($('speed-n'),b.eval_tokens_per_sec);
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('.m-fill')
+  .forEach(f=>f.style.width=f.dataset.w+'%'),60));
+ $('detail-toggle').onclick=()=>{const el=$('detail');el.hidden=!el.hidden;
+  $('detail-toggle').textContent=el.hidden?'看详细数据':'收起详细数据';};
+ $('opt-open').onclick=async()=>{
+  const rec=g.recommended_num_ctx||8192;
+  $('opt-open').disabled=true;$('opt-open').innerHTML='<span class="spin"></span>优化中…';
+  const r=await fetch('api/optimize',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({model:$('model').value,options:['ctx','profiles'],recommended_ctx:rec})});
+  const d2=await r.json();
+  $('opt-open').disabled=false;$('opt-open').textContent='帮我优化';
+  $('opt-panel').innerHTML=`<div class="opt-panel" style="position:relative">
+   <button id="opt-close" aria-label="关闭" style="position:absolute;top:18px;right:18px;border:0;padding:6px 12px;font-size:20px;line-height:1">×</button>
+   <p style="font-size:24px;font-weight:600;margin-bottom:6px">${d2.error?'没成':'优化完成'}</p>
+   <pre>${d2.error||d2.done.join('\\n')}</pre><div id="profile-cards"></div></div>`;
+  $('opt-close').onclick=()=>$('opt-panel').innerHTML='';
+  if(!d2.error)loadProfiles(rec);
+ };
+};
+$('explain').onclick=async()=>{
+ $('explain').disabled=true;$('explain').innerHTML='<span class="spin"></span>云端解释中…';
+ const r=await fetch('api/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(last)});
+ const d=await r.json();$('explain').disabled=false;$('explain').textContent='云端智能解释';
+ $('result').innerHTML+=`<pre>${d.error||d.content}</pre>`;
+};
+$('sweep-run').onclick=async()=>{
+ $('sweep-run').disabled=true;$('sweep-result').innerHTML='<p class="mut"><span class="spin"></span>扫描中，五档依次压测…</p>';
+ const q=new URLSearchParams({model:$('sweep-model').value});
+ const d=await (await fetch('api/sweep?'+q)).json();$('sweep-run').disabled=false;
+ if(d.error){$('sweep-result').textContent=d.error;return}
+ const max=Math.max(...d.sweep.map(r=>r.eval_tokens_per_sec));
+ $('sweep-result').innerHTML=d.sweep.map(r=>`<div class="sweep-row ${r.num_ctx===d.best.num_ctx?'best':''}">
+  <span class="ctx">ctx ${r.num_ctx}${r.num_ctx===d.best.num_ctx?'<span class="badge">最优</span>':''}</span>
+  <span class="sweep-track"><span class="sweep-fill" data-w="${r.eval_tokens_per_sec/max*100}"></span></span>
+  <span>${r.eval_tokens_per_sec.toFixed(2)} tok/s · 卸载 ${Math.round((r.cpu_offload_ratio||0)*100)}%</span></div>`).join('')
+  +`<p class="mut" style="margin-top:24px">最优配置 num_ctx=${d.best.num_ctx}，固化运行：python -m localpilot optimize --apply</p>`;
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('.sweep-fill')
+  .forEach(f=>f.style.width=f.dataset.w+'%'),60));
+};
+const FEATURES=[
+ ["显存账本","显存去哪了","权重、对话记忆、其他开销、剩余空间。实测、估算、预留，各自标明。"],
+ ["溢出诊断","慢，总有原因","速度与卸载一起量，溢出在哪里，一眼可见；还没运行，也能预知。"],
+ ["检测画像","先看清这张卡","带宽、分级、显存的去向。下载之前，心里先有数。"],
+ ["多档扫描","五档之间","上下文一档档试过去，速度与空间的平衡点，自己浮出来。"],
+ ["量化对比","Q4，还是 Q5","同样的题，两种分量。升一档值不值，数字不撒谎。"],
+ ["一键固化","把答案留下来","调好的配置固化成变体，下次打开，还是这个速度。"],
+ ["运行时守护","夜里也有人看着","温度、显存、漂移——出问题之前，先有一声提醒。"],
+ ["多后端","以 Ollama 为主","LM Studio、llama.cpp、vLLM 为实验性支持。"],
+ ["云端兜底","本地优先","跑不动的长题，透明地交给云端；不想上云的，永远留在本地。"]
+];
+const featHTML=FEATURES.map((f,i)=>`<div class="feat"><span class="tag">${f[0]}</span><span class="idx" style="float:right;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)">${String(i+1).padStart(2,'0')}</span><h3>${f[1]}</h3><p class="mut">${f[2]}</p></div>`).join('');
+$('feat-grid-home').innerHTML=featHTML;
+function route(){
+ const h=location.hash.replace('#/','')||'home';
+ const name=['home','bench','sweep','quant','machine'].includes(h)?h:'home';
+ document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+name);
+ document.querySelectorAll('.nav-links a').forEach(a=>
+  a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
+ scrollTo({top:0,behavior:'instant'});
+ document.querySelectorAll('#view-'+name+' .reveal').forEach(el=>el.classList.add('in'));
+}
+$('predict-run').onclick=async()=>{
+ const d=await (await fetch('api/predict?num_ctx='+$('predict-ctx').value)).json();
+ const mark={safe:'✓ 安全',risky:'⚠ 有风险',overflow:'✗ 必然溢出'}[d.level];
+ $('predict-result').textContent=mark+' · 余量 '+d.headroom_mib+' MiB';
+};
+$('quant-run').onclick=async()=>{
+ $('quant-run').disabled=true;$('quant-run').innerHTML='<span class="spin"></span>对比中…';
+ const d=await (await fetch('api/quant')).json();
+ $('quant-run').disabled=false;$('quant-run').textContent='同题对比';
+ const max=Math.max(...d.rows.map(r=>r.speed));
+ $('quant-result').innerHTML=d.rows.map((r,i)=>`
+  <div class="metric" style="padding:36px 0">
+   <div class="m-head"><span class="tag">0${i+1} · ${r.model}</span><span class="m-val">显卡 ${r.gpu}%</span></div>
+   <div class="result-num" style="font-size:clamp(56px,8vw,110px);margin:14px 0">${r.speed}<small> 字/秒</small></div>
+   <div class="m-track" style="height:14px"><div class="m-fill" style="width:0" data-w="${r.speed/max*100}"></div></div>
+  </div>`).join('')
+  +'<p class="mut" style="margin-top:20px">升一档，慢了多少，数字自己会说话</p>';
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#quant-result .m-fill')
+  .forEach(f=>f.style.width=f.dataset.w+'%'),60));
+};
+(async()=>{const d=await (await fetch('api/recommend')).json();
+ $('recommend-result').innerHTML=d.rows.map((r,i)=>`<div class="metric"><div class="m-head"><span class="m-name"><span class="tag" style="margin-right:14px">0${i+1}</span>${r.params_b}B</span><span class="m-val">${r.fits?r.quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div><div class="m-track"><div class="m-fill" style="width:${r.fits?Math.min(r.weights_gib/8*100,100):100}%;${r.fits?'':'background:var(--line)'}"></div></div></div>`).join('');})();
+async function loadProfiles(rec){
+ const el=$('profile-cards');if(!el)return;
+ const d=await (await fetch('api/profiles?'+new URLSearchParams({model:$('model').value,recommended_ctx:rec}))).json();
+ el.innerHTML='<p style="font-size:17px;font-weight:600;margin:28px 0 4px">三档配置</p><p class="mut">点一档，立刻切换</p>'
+  +Object.entries(d.profiles).map(([name,cfg])=>`<div class="metric"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">记忆 ${cfg.num_ctx} 字</span></div><div class="row" style="margin-top:10px"><button class="profile-apply" data-name="${name}" data-ctx="${cfg.num_ctx}">切换到这一档</button><span class="mut" id="profile-state-${name}"></span></div></div>`).join('');
+ el.querySelectorAll('.profile-apply').forEach(btn=>btn.onclick=async()=>{
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span>切换中…';
+  const r=await fetch('api/apply-profile',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({model:$('model').value,profile:btn.dataset.name,num_ctx:+btn.dataset.ctx})});
+  const d2=await r.json();btn.disabled=false;btn.textContent='切换到这一档';
+  el.querySelectorAll('[id^="profile-state-"]').forEach(x=>x.textContent='');
+  $('profile-state-'+btn.dataset.name).textContent=d2.error||'当前档位';
+ });
+}
+addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();});route();
+let machineLoaded=false;
+async function loadMachine(force){
+ if(machineLoaded&&!force)return;machineLoaded=true;
+ const cached=localStorage.getItem('localpilot-machine');
+ if(cached&&!force){
+  const {html,at}=JSON.parse(cached);
+  $('machine-body').innerHTML=html+`<div class="row"><span class="mut">缓存于 ${new Date(at).toLocaleString()}</span><button id="machine-refresh">重新扫描</button></div>`;
+  document.querySelectorAll('#machine-body .m-fill').forEach(f=>f.style.width=f.dataset.w+'%');
+  $('machine-refresh').onclick=()=>{machineLoaded=false;$('machine-body').innerHTML='<p class="mut"><span class="spin"></span>重新扫描中…大概 2 分钟</p>';loadMachine(true);};
+  return;
+ }
+ const d=await (await fetch('api/doctor')).json();const s=d.system,g=s.gpus[0]||{};
+ const bar=(name,val,p,cls='')=>`<div class="metric ${cls}"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">${val}</span></div><div class="m-track"><div class="m-fill" data-w="${Math.min(p,100)}"></div></div></div>`;
+ let html=`<div class="grid reveal in">
+  <div class="cell"><span class="tag">System · 系统</span><div class="big">${s.os}</div><p class="mut">${s.machine} · Python ${s.python}</p></div>
+  <div class="cell"><span class="tag">CPU / Memory</span><div class="big">${s.cpu_count} 核</div><p class="mut">内存 ${s.memory_gb} GB</p></div>
+  <div class="cell"><span class="tag">GPU · 显卡</span><div class="big" style="font-size:26px;margin:52px 0 6px">${g.name||'—'}</div><p class="mut">显存 ${g.vram_total_mib||'—'} MiB</p></div>
+  <div class="cell"><span class="tag">State · 当前状态</span><div class="big">${g.temperature_c??'—'}°C</div><p class="mut">功耗 ${g.power_w??'—'} W · 利用率 ${(g.utilization_pct??g.util_percent)??'—'}%</p></div></div>`;
+ html+=`<h3 style="font-size:26px;margin:64px 0 6px">显存</h3>`
+  +bar('已用',`${g.vram_used_mib} / ${g.vram_total_mib} MiB`,g.vram_used_mib/g.vram_total_mib*100,'warn-m')
+  +bar('空闲',`${g.vram_free_mib} MiB`,g.vram_free_mib/g.vram_total_mib*100,'good')
+  +bar('利用率',`${(g.utilization_pct??g.util_percent)}%`,(g.utilization_pct??g.util_percent)||0);
+ html+=`<h3 style="font-size:26px;margin:64px 0 6px">本地模型</h3>`
+  +d.models.map(m=>bar(m.name.split('/').pop(),`${m.parameter_size||''} ${m.quantization||''} · ${(m.size_bytes/1073741824).toFixed(2)} GiB`,m.size_bytes/1073741824/8*100)
+   +`<div class="row" style="margin:-6px 0 14px"><button class="model-delete" data-name="${m.name}">删除这个模型</button><span class="mut" id="del-${CSS.escape(m.name)}"></span></div>`).join('');
+ html+=`<h3 style="font-size:26px;margin:64px 0 6px">推理后端</h3>`
+  +(d.backends||[]).map(b=>`<div class="metric"><div class="m-head"><span class="m-name">${b.name}</span><span class="m-val">${b.base} · ${b.models.length} 个模型</span></div></div>`).join('');
+ const model=d.models[0]?d.models[0].name:'';
+ if(model){
+  const sw=await (await fetch('api/sweep?'+new URLSearchParams({model}))).json();
+  if(sw.sweep){const max=Math.max(...sw.sweep.map(r=>r.eval_tokens_per_sec));
+   html+=`<h3 style="font-size:26px;margin:64px 0 6px">五档速度</h3>`
+    +sw.sweep.map(r=>bar('记忆 '+r.num_ctx+' 字',r.eval_tokens_per_sec.toFixed(2)+' 字/秒 · 卸载 '+Math.round((r.cpu_offload_ratio||0)*100)+'%',r.eval_tokens_per_sec/max*100,r.num_ctx===sw.best.num_ctx?'ledger-est':'')).join('');}
+ }
+ $('machine-body').innerHTML=html+`<div class="row"><button id="machine-refresh">重新扫描</button></div>`;
+ const guardRow=document.createElement('div');
+ guardRow.innerHTML=`<h3 style="font-size:26px;margin:64px 0 6px">守护</h3><div class="row"><button id="guard-toggle">开启守护</button><span class="mut" id="guard-state"></span></div>`;
+ $('machine-body').appendChild(guardRow);
+ let guardTimer=null;
+ $('guard-toggle').onclick=()=>{
+  if(guardTimer){clearInterval(guardTimer);guardTimer=null;$('guard-toggle').textContent='开启守护';$('guard-state').textContent='';return;}
+  $('guard-toggle').textContent='关闭守护';
+  const tick=async()=>{const d=await (await fetch('api/guard')).json();
+   $('guard-state').textContent=d.ok?'一切安静':'⚠ '+d.alerts.join('；');};
+  tick();guardTimer=setInterval(tick,5000);
+ };
+ $('machine-body').querySelectorAll('.model-delete').forEach(btn=>btn.onclick=async()=>{
+  if(!confirm('删除 '+btn.dataset.name+'？原模型不受影响。'))return;
+  btn.disabled=true;
+  const r=await fetch('api/delete-model',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({model:btn.dataset.name})});
+  const d2=await r.json();
+  if(d2.error){btn.disabled=false;alert(d2.error);return;}
+  localStorage.removeItem('localpilot-machine');machineLoaded=false;loadMachine(true);
+ });
+ localStorage.setItem('localpilot-machine',JSON.stringify({html,at:Date.now()}));
+ $('machine-refresh').onclick=()=>{machineLoaded=false;$('machine-body').innerHTML='<p class="mut"><span class="spin"></span>重新扫描中…大概 2 分钟</p>';loadMachine(true);};
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#machine-body .m-fill')
+  .forEach(f=>f.style.width=f.dataset.w+'%'),60));
+}
+
+load();
+</script></body></html>
+"""
+
+
+DEMO = os.environ.get("LOCALPILOT_DEMO") == "1"
+_DEMO_MODEL = "modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M"
+_DEMO_SWEEP = [
+    {"num_ctx": 4096, "eval_tokens_per_sec": 42.53, "cpu_offload_ratio": 0.0},
+    {"num_ctx": 8192, "eval_tokens_per_sec": 40.89, "cpu_offload_ratio": 0.0},
+    {"num_ctx": 16384, "eval_tokens_per_sec": 25.88, "cpu_offload_ratio": 0.1757},
+    {"num_ctx": 32768, "eval_tokens_per_sec": 14.02, "cpu_offload_ratio": 0.3847},
+    {"num_ctx": 40960, "eval_tokens_per_sec": 12.38, "cpu_offload_ratio": 0.4571},
+]
+
+
+def _demo_doctor() -> dict:
+    return {
+        "demo": True,
+        "system": {
+            "os": "Windows 11（演示数据）", "machine": "AMD64", "python": "3.14.2",
+            "cpu_count": 20, "memory_gb": 15.6,
+            "gpus": [{"name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+                      "vram_total_mib": 8188, "vram_used_mib": 7359,
+                      "vram_free_mib": 829, "util_percent": 92,
+                      "temperature_c": 68, "power_w": 95.0}],
+        },
+        "models": [{"name": _DEMO_MODEL, "size_bytes": 5029118464,
+                    "parameter_size": "8.2B", "quantization": "Q4_K_M"},
+                   {"name": "modelscope.cn/Qwen/Qwen3-8B-GGUF:Q5_K_M",
+                    "size_bytes": 5850000000,
+                    "parameter_size": "8.2B", "quantization": "Q5_K_M"},
+                   {"name": "localpilot-qwen3:latest", "size_bytes": 5029118464,
+                    "parameter_size": "8.2B", "quantization": "Q4_K_M"}],
+        "running": [], "ollama_error": None,
+        "backends": [{"name": "Ollama", "base": "http://127.0.0.1:11434", "kind": "ollama",
+                      "models": ["localpilot-qwen3:latest", _DEMO_MODEL]}],
+        "gguf_files": [],
+    }
+
+
+def _doctor() -> dict:
+    if DEMO:
+        return _demo_doctor()
+    system = hardware.system_info()
+    try:
+        models = ollama_client.list_models()
+        running = ollama_client.running_models()
+        error = None
+    except ollama_client.OllamaError as exc:
+        models, running, error = [], [], str(exc)
+    return {
+        "system": system, "models": models, "running": running, "ollama_error": error,
+        "backends": backends.detect_backends(),
+        "gguf_files": [str(p) for p in backends.find_gguf_files()],
+    }
+
+
+def _metrics(bench: dict, vram_used, vram_total, weights_bytes) -> dict:
+    ceiling = round(256e9 / weights_bytes, 1) if weights_bytes else None
+    return {
+        "speed": bench.get("eval_tokens_per_sec"), "speed_ceiling": ceiling,
+        "vram_used_mib": vram_used, "vram_total_mib": vram_total,
+        "gpu_ratio": round(1 - (bench.get("cpu_offload_ratio") or 0), 3),
+        "num_ctx": bench.get("num_ctx"), "ctx_max": 40960,
+    }
+
+
+def _optimize(model: str, options: list, recommended_ctx) -> dict:
+    """按用户勾选执行优化；未勾选的项目不动。"""
+    done = []
+    if DEMO:
+        labels = {"ctx": f"已把记忆长度调到 {recommended_ctx or 8192}，并固化为专属版本（演示）",
+                  "profiles": "已生成省显存 / 均衡 / 极限速度三档配置（演示）"}
+        return {"done": [labels[o] for o in options if o in labels], "demo": True}
+    if "ctx" in options and recommended_ctx:
+        ollama_client.create_variant("localpilot-optimized", model, int(recommended_ctx))
+        done.append(f"已把记忆长度调到 {recommended_ctx}，固化为 localpilot-optimized")
+    if "profiles" in options:
+        from . import profile as profile_mod
+        profile_mod.export_profile(profile_mod.config_profiles(model, int(recommended_ctx or 8192)))
+        done.append("已生成三档配置 localpilot-profile.json")
+    return {"done": done}
+
+
+def _bench(model: str, num_ctx: int) -> dict:
+    if DEMO:
+        if "Q5_K_M" in model:
+            bench_dict = {
+                "model": model, "num_ctx": num_ctx, "num_predict": 64,
+                "eval_tokens_per_sec": 26.41,
+                "prompt_eval_tokens_per_sec": 120.0, "load_seconds": 0.01,
+                "total_seconds": 3.1, "size_bytes": 7230000000,
+                "size_vram_bytes": 6200000000, "cpu_offload_ratio": 0.14,
+                "response_preview": "（演示数据，来自 RTX 4060 Laptop 实测）",
+            }
+            diagnosis = diag.diagnose(
+                vram_total_mib=8188, vram_used_mib=7608, model_name=model,
+                weights_bytes=5850000000, size_bytes=bench_dict["size_bytes"],
+                size_vram_bytes=bench_dict["size_vram_bytes"], num_ctx=num_ctx,
+                eval_tokens_per_sec=26.41)
+            return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(),
+                    "demo": True,
+                    "metrics": _metrics(bench_dict, 7608, 8188, 5850000000),
+                    "ledger": ledger_mod.build_ledger(
+                        vram_total_mib=8188, vram_used_mib=7608,
+                        weights_bytes=5850000000,
+                        size_bytes=bench_dict["size_bytes"],
+                        size_vram_bytes=bench_dict["size_vram_bytes"],
+                        num_ctx=num_ctx),
+                    "vram_total_mib": 8188}
+        row = min(_DEMO_SWEEP, key=lambda r: abs(r["num_ctx"] - num_ctx))
+        bench_dict = {
+            "model": model, "num_ctx": num_ctx, "num_predict": 128,
+            "eval_tokens_per_sec": row["eval_tokens_per_sec"],
+            "prompt_eval_tokens_per_sec": 143.16, "load_seconds": 0.01,
+            "total_seconds": 3.1, "size_bytes": 5988784536,
+            "size_vram_bytes": 5988784536 if row["cpu_offload_ratio"] == 0 else 6229642444,
+            "cpu_offload_ratio": row["cpu_offload_ratio"],
+            "response_preview": "（演示数据，来自 RTX 4060 Laptop 实测）",
+        }
+        diagnosis = diag.diagnose(
+            vram_total_mib=8188, vram_used_mib=7359, model_name=model,
+            weights_bytes=5029118464, size_bytes=bench_dict["size_bytes"],
+            size_vram_bytes=bench_dict["size_vram_bytes"], num_ctx=num_ctx,
+            eval_tokens_per_sec=row["eval_tokens_per_sec"],
+        )
+        return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(), "demo": True,
+                "metrics": _metrics(bench_dict, 7359, 8188, 5029118464),
+                "ledger": ledger_mod.build_ledger(
+                    vram_total_mib=8188, vram_used_mib=7359,
+                    weights_bytes=5029118464, size_bytes=bench_dict["size_bytes"],
+                    size_vram_bytes=bench_dict["size_vram_bytes"], num_ctx=num_ctx),
+                "vram_total_mib": 8188}
+    bench = ollama_client.benchmark(model, num_ctx=num_ctx)
+    models = {m["name"]: m for m in ollama_client.list_models()}
+    gpus = hardware.detect_gpus()
+    gpu = gpus[0] if gpus else None
+    diagnosis = diag.diagnose(
+        vram_total_mib=gpu.vram_total_mib if gpu else None,
+        vram_used_mib=gpu.vram_used_mib if gpu else None,
+        model_name=model,
+        weights_bytes=(models.get(model) or {}).get("size_bytes"),
+        size_bytes=bench.size_bytes,
+        size_vram_bytes=bench.size_vram_bytes,
+        num_ctx=num_ctx,
+        eval_tokens_per_sec=bench.eval_tokens_per_sec,
+    )
+    bench_dict = bench.to_dict()
+    return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(),
+            "metrics": _metrics(bench_dict, gpu.vram_used_mib if gpu else None,
+                                gpu.vram_total_mib if gpu else None,
+                                (models.get(model) or {}).get("size_bytes")),
+            "ledger": ledger_mod.build_ledger(
+                vram_total_mib=gpu.vram_total_mib if gpu else 0,
+                vram_used_mib=gpu.vram_used_mib if gpu else 0,
+                weights_bytes=(models.get(model) or {}).get("size_bytes"),
+                size_bytes=bench_dict.get("size_bytes"),
+                size_vram_bytes=bench_dict.get("size_vram_bytes"), num_ctx=num_ctx),
+            "vram_total_mib": gpu.vram_total_mib if gpu else None}
+
+
+def _sweep(model: str) -> dict:
+    if DEMO:
+        return {"sweep": _DEMO_SWEEP, "best": _DEMO_SWEEP[1], "demo": True}
+    rows = []
+    for ctx in (4096, 8192, 16384, 32768, 40960):
+        bench = ollama_client.benchmark(model, num_ctx=ctx, num_predict=64)
+        rows.append({
+            "num_ctx": ctx,
+            "eval_tokens_per_sec": bench.eval_tokens_per_sec,
+            "cpu_offload_ratio": bench.cpu_offload_ratio,
+        })
+    full_gpu = [r for r in rows if (r["cpu_offload_ratio"] or 0) == 0]
+    pool = full_gpu or rows
+    fastest = max(r["eval_tokens_per_sec"] or 0 for r in pool)
+    near = [r for r in pool if (r["eval_tokens_per_sec"] or 0) >= fastest * 0.95]
+    best = max(near, key=lambda r: r["num_ctx"]) if near else None
+    return {"sweep": rows, "best": best}
+
+
+_rate_hits: dict[str, list[float]] = defaultdict(list)
+_rate_day: list[float] = []
+
+
+def _rate_ok(ip: str) -> bool:
+    now = time.time()
+    _rate_hits[ip] = [t for t in _rate_hits[ip] if now - t < 3600]
+    _rate_day[:] = [t for t in _rate_day if now - t < 86400]
+    if len(_rate_hits[ip]) >= 5 or len(_rate_day) >= 50:
+        return False
+    _rate_hits[ip].append(now)
+    _rate_day.append(now)
+    return True
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send_json(self, data: dict, status: int = 200) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        try:
+            if parsed.path == "/":
+                body = PAGE.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif parsed.path == "/api/doctor":
+                self._send_json(_doctor())
+            elif parsed.path == "/api/bench":
+                query = parse_qs(parsed.query)
+                model = (query.get("model") or [""])[0]
+                num_ctx = int((query.get("num_ctx") or ["8192"])[0])
+                if not model:
+                    self._send_json({"error": "缺少 model 参数"}, 400)
+                else:
+                    self._send_json(_bench(model, num_ctx))
+            elif parsed.path == "/api/guard":
+                if DEMO:
+                    self._send_json({"ok": False, "alerts": ["显存占用 90%，余量紧张"],
+                                     "vram_percent": 89.9, "temperature_c": 68,
+                                     "power_w": 95.0, "util_percent": 92, "demo": True})
+                else:
+                    from . import guard as guard_mod
+                    self._send_json(guard_mod.check_once())
+            elif parsed.path == "/api/predict":
+                query = parse_qs(parsed.query)
+                ctx = int((query.get("num_ctx") or ["8192"])[0])
+                weights = int((query.get("weights_bytes") or ["5029118464"])[0])
+                from . import profile as profile_mod
+                self._send_json(profile_mod.predict_overflow(
+                    8188, 1648, weights, 165 * 1024, ctx, 1))
+            elif parsed.path == "/api/recommend":
+                from . import recommend as recommend_mod
+                self._send_json({"rows": recommend_mod.recommend(8188)})
+            elif parsed.path == "/api/quant":
+                if DEMO:
+                    self._send_json({"rows": [
+                        {"model": "Qwen3-8B Q4_K_M", "speed": 40.89, "gpu": 100},
+                        {"model": "Qwen3-8B Q5_K_M", "speed": 26.41, "gpu": 86}],
+                        "demo": True})
+                else:
+                    rows = []
+                    for name in ("modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M",
+                                 "modelscope.cn/Qwen/Qwen3-8B-GGUF:Q5_K_M"):
+                        b = ollama_client.benchmark(name, num_ctx=8192, num_predict=64)
+                        rows.append({"model": name.split(":")[-1],
+                                     "speed": b.eval_tokens_per_sec,
+                                     "gpu": round((1 - (b.cpu_offload_ratio or 0)) * 100)})
+                    self._send_json({"rows": rows})
+            elif parsed.path == "/api/profiles":
+                query = parse_qs(parsed.query)
+                model = (query.get("model") or [""])[0]
+                rec = int((query.get("recommended_ctx") or ["8192"])[0])
+                from . import profile as profile_mod
+                self._send_json(profile_mod.config_profiles(model, rec))
+            elif parsed.path == "/api/sweep":
+                query = parse_qs(parsed.query)
+                model = (query.get("model") or [""])[0]
+                if not model:
+                    self._send_json({"error": "缺少 model 参数"}, 400)
+                else:
+                    self._send_json(_sweep(model))
+            else:
+                self._send_json({"error": "not found"}, 404)
+        except Exception as exc:  # 界面层兜底，错误以 JSON 返回
+            self._send_json({"error": str(exc)}, 500)
+
+    def do_POST(self) -> None:  # noqa: N802
+        if urlparse(self.path).path == "/api/delete-model":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(min(length, 16384)) or b"{}")
+                name = payload.get("model", "")
+                if DEMO:
+                    self._send_json({"done": f"已删除 {name}（演示）", "demo": True})
+                else:
+                    self._send_json(ollama_client.delete_model(name))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+            return
+        if urlparse(self.path).path == "/api/apply-profile":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(min(length, 16384)) or b"{}")
+                name = payload.get("profile", "均衡")
+                ctx = int(payload.get("num_ctx") or 8192)
+                model = payload.get("model", "")
+                if DEMO:
+                    self._send_json({"done": f"已切换到「{name}」档（记忆 {ctx} 字）（演示）",
+                                     "demo": True})
+                else:
+                    ollama_client.create_variant("localpilot-optimized", model, ctx)
+                    self._send_json({"done": f"已切换到「{name}」档，优化版模型 localpilot-optimized 已更新（记忆 {ctx} 字）"})
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+            return
+        if urlparse(self.path).path == "/api/optimize":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(min(length, 16384)) or b"{}")
+                self._send_json(_optimize(payload.get("model", ""),
+                                          payload.get("options") or [],
+                                          payload.get("recommended_ctx")))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+            return
+        if urlparse(self.path).path != "/api/explain":
+            self._send_json({"error": "not found"}, 404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 16384:
+                self._send_json({"error": "请求体过大"}, 413)
+                return
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            if DEMO and os.environ.get("LOCALPILOT_DEMO_CLOUD") == "1":
+                ip = self.headers.get("X-Real-IP") or self.client_address[0]
+                if not _rate_ok(ip):
+                    self._send_json({"error": "演示站云端解释已达限流（每 IP 每小时 5 次 / 全站每天 50 次），请稍后再试。"}, 429)
+                    return
+            if DEMO and os.environ.get("LOCALPILOT_DEMO_CLOUD") != "1":
+                # 公开演示站默认返回真实调用的缓存解释，避免访客刷 Token 券
+                self._send_json({
+                    "model": "deepseek-v4.1-flash-1017（缓存的真实调用结果）",
+                    "latency_seconds": 5.37,
+                    "content": "瓶颈原因：模型已100%在GPU、无CPU卸载，生成约44 tok/s说明算力与卸载策略正常；"
+                               "真正限制是显存余量仅约767 MiB（91%占用），长上下文、并发或更大批次时易触发OOM/降速。\n\n"
+                               "可执行步骤：\n1. 当前配置保持不动，作为健康基线。\n"
+                               "2. 将上下文长度、批大小、并发数设上限，压测时保持显存≤85%–90%。\n"
+                               "3. 定期用固定提示压测并记录tokens/s与显存峰值。\n"
+                               "4. 若长上下文/并发导致OOM，优先降上下文或并发，其次降批次；必要时换更小量化版本。\n"
+                               "5. 监控KV Cache增长，避免余量被吃满。",
+                })
+                return
+            result = cloud.explain_diagnosis(payload.get("diagnosis") or {}, payload.get("bench"))
+            self._send_json(result)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 500)
+
+    def log_message(self, *args) -> None:
+        pass
+
+
+def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"LocalPilot 已启动：http://{host}:{port}（Ctrl+C 停止）")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        server.shutdown()

@@ -123,7 +123,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/machine">本机数据</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">Ollama · 显存账本 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
@@ -151,11 +151,6 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <h3 style="font-size:26px;margin:72px 0 6px">运行之前</h3>
 <div class="row"><label class="mut">记忆 <select id="predict-ctx"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option><option>40960</option></select></label>
 <button id="predict-run">预判</button><span id="predict-result" class="mut"></span></div>
-<h3 style="font-size:26px;margin:72px 0 6px">Q4，还是 Q5</h3>
-<div class="row"><button id="quant-run">同题对比</button></div>
-<div id="quant-result"></div>
-<h3 style="font-size:26px;margin:72px 0 6px">这张卡，适合什么</h3>
-<div id="recommend-result"></div>
 </section></div><div class="view" id="view-sweep" hidden><section>
 <div class="sec-head"><span class="no">/ 02</span><h2>五档之间，找平衡</h2></div>
 <div class="row">
@@ -164,6 +159,13 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <span class="mut">五档上下文，依次量过 · 约 1–2 分钟</span>
 </div>
 <div id="sweep-result"><p class="mut">结果会排成一列，最合适的那一档，自己会亮起来。</p></div>
+</section></div>
+<div class="view" id="view-quant" hidden><section>
+<div class="sec-head"><span class="no">/ 03</span><h2>Q4，还是 Q5</h2></div>
+<div class="row"><button id="quant-run" class="cta magnetic">同题对比</button><span class="mut">同样的题，两种分量</span></div>
+<div id="quant-result"></div>
+<h3 style="font-size:26px;margin:72px 0 6px">这张卡，适合什么</h3>
+<div id="recommend-result"></div>
 </section></div>
 <div class="view" id="view-machine" hidden><section>
 <div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
@@ -289,7 +291,7 @@ const featHTML=FEATURES.map((f,i)=>`<div class="feat"><span class="tag">${f[0]}<
 $('feat-grid-home').innerHTML=featHTML;
 function route(){
  const h=location.hash.replace('#/','')||'home';
- const name=['home','bench','sweep','machine'].includes(h)?h:'home';
+ const name=['home','bench','sweep','quant','machine'].includes(h)?h:'home';
  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+name);
  document.querySelectorAll('.nav-links a').forEach(a=>
   a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
@@ -306,10 +308,18 @@ $('quant-run').onclick=async()=>{
  const d=await (await fetch('api/quant')).json();
  $('quant-run').disabled=false;$('quant-run').textContent='同题对比';
  const max=Math.max(...d.rows.map(r=>r.speed));
- $('quant-result').innerHTML=d.rows.map(r=>`<div class="metric"><div class="m-head"><span class="m-name">${r.model}</span><span class="m-val">${r.speed} 字/秒 · 显卡 ${r.gpu}%</span></div><div class="m-track"><div class="m-fill" style="width:${r.speed/max*100}%"></div></div></div>`).join('');
+ $('quant-result').innerHTML=d.rows.map((r,i)=>`
+  <div class="metric" style="padding:36px 0">
+   <div class="m-head"><span class="tag">0${i+1} · ${r.model}</span><span class="m-val">显卡 ${r.gpu}%</span></div>
+   <div class="result-num" style="font-size:clamp(56px,8vw,110px);margin:14px 0">${r.speed}<small> 字/秒</small></div>
+   <div class="m-track" style="height:14px"><div class="m-fill" style="width:0" data-w="${r.speed/max*100}"></div></div>
+  </div>`).join('')
+  +'<p class="mut" style="margin-top:20px">升一档，慢了多少，数字自己会说话</p>';
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#quant-result .m-fill')
+  .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 (async()=>{const d=await (await fetch('api/recommend')).json();
- $('recommend-result').innerHTML=d.rows.map(r=>`<div class="metric"><div class="m-head"><span class="m-name">${r.params_b}B</span><span class="m-val">${r.fits?r.quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div></div>`).join('');})();
+ $('recommend-result').innerHTML=d.rows.map((r,i)=>`<div class="metric"><div class="m-head"><span class="m-name"><span class="tag" style="margin-right:14px">0${i+1}</span>${r.params_b}B</span><span class="m-val">${r.fits?r.quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div><div class="m-track"><div class="m-fill" style="width:${r.fits?Math.min(r.weights_gib/8*100,100):100}%;${r.fits?'':'background:var(--line)'}"></div></div></div>`).join('');})();
 async function loadProfiles(rec){
  const el=$('profile-cards');if(!el)return;
  const d=await (await fetch('api/profiles?'+new URLSearchParams({model:$('model').value,recommended_ctx:rec}))).json();
