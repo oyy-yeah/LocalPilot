@@ -101,6 +101,18 @@ pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-si
 @keyframes viewin{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
 @media(max-width:900px){.feat-grid{grid-template-columns:repeat(2,1fr)}.nav-links{gap:16px}}
 @media(max-width:560px){.feat-grid{grid-template-columns:1fr}}
+.metric{padding:20px 0;border-bottom:1px solid var(--line)}
+.metric .m-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.metric .m-name{font-size:16px;font-weight:600}
+.metric .m-val{font-family:ui-monospace,monospace;font-size:14px;color:var(--mut)}
+.metric .m-track{height:8px;background:var(--line);border-radius:999px;margin:12px 0 8px;overflow:hidden}
+.metric .m-fill{height:100%;background:var(--ink);border-radius:999px;width:0;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
+.metric.good .m-fill{background:var(--ok)}.metric.warn-m .m-fill{background:var(--warn)}.metric.bad-m .m-fill{background:var(--bad)}
+.opt-panel{border:1px solid var(--ink);border-radius:22px;padding:28px;margin-top:36px;animation:viewin .6s cubic-bezier(.22,1,.36,1)}
+.opt{display:flex;gap:14px;align-items:flex-start;padding:16px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.opt:last-of-type{border-bottom:0}
+.opt input{width:20px;height:20px;accent-color:var(--accent);margin-top:2px;cursor:pointer}
+.opt b{font-size:16px}.opt p{margin-top:4px}
 footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -148,7 +160,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div class="sec-head"><span class="no">/ 03</span><h2>全部，都在这里</h2></div>
 <div class="feat-grid" id="feat-grid"></div>
 </section></div>
-<footer><span class="tag">LocalPilot — 开放引力 OPC 先锋挑战赛（盐城站）</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
+<footer><span class="tag">LocalPilot — 让本地大模型，跑在它该有的速度</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
 </div><script>
 const $=id=>document.getElementById(id);let last=null;
 const words="DETECT — BENCHMARK — DIAGNOSE — OPTIMIZE — GUARD — ROUTE — ";
@@ -187,14 +199,55 @@ $('run').onclick=async()=>{
  const q=new URLSearchParams({model:$('model').value,num_ctx:$('ctx').value});
  const d=await (await fetch('api/bench?'+q)).json();last=d;$('run').disabled=false;
  if(d.error){$('result').textContent=d.error;return}
- const b=d.bench,g=d.diagnosis;$('explain').disabled=false;
- $('result').innerHTML=`<div class="result-num"><span id="speed-n">0</span><small> tokens/s</small></div>
- <p class="mut">预填充 ${b.prompt_eval_tokens_per_sec} tokens/s · CPU 卸载 ${Math.round((b.cpu_offload_ratio||0)*100)}%</p>
- <p class="${g.level}" style="margin-top:14px;font-weight:600">${g.title}</p><pre>${g.findings.join('\\n')}
-
-建议：
-${g.recommendations.join('\\n')}</pre>`;
+ const b=d.bench,g=d.diagnosis,m=d.metrics||{};$('explain').disabled=false;
+ const pct=(v,max)=>max?Math.min(v/max*100,100):0;
+ const lvl=p=>p>=85?'good':p>=60?'warn-m':'bad-m';
+ const speedPct=pct(m.speed,m.speed_ceiling);
+ const vramPct=pct(m.vram_used_mib,m.vram_total_mib);
+ const gpuPct=(m.gpu_ratio||0)*100;
+ const ctxPct=pct(m.num_ctx,m.ctx_max);
+ const verdict=g.level==='ok'?'它跑得很好，什么都不用改。':g.level==='warn'?'能跑，但有点挤。调一调，会顺很多。':'它被显存拖住了。调一调，速度能回来一大截。';
+ const metric=(name,val,p,note,cls)=>`<div class="metric ${cls}"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">${val}</span></div><div class="m-track"><div class="m-fill" data-w="${p}"></div></div><p class="mut">${note}</p></div>`;
+ $('result').innerHTML=`<div class="result-num"><span id="speed-n">0</span><small> 字/秒</small></div>
+ <p style="font-size:20px;font-weight:600;margin:18px 0 8px">${verdict}</p>`
+ +metric('打字速度',`${m.speed} / 这台电脑最多约 ${m.speed_ceiling} 字每秒`,speedPct,
+   speedPct>=75?'已经接近这台电脑的上限了。':'离上限还有距离，多半是显存不够用。',lvl(speedPct))
+ +metric('显存占用',`${m.vram_used_mib} / ${m.vram_total_mib} MiB`,vramPct,
+   vramPct>=92?'快满了。再开别的软件，或者把记忆调长，就容易卡。':'还有余量，日常使用够了。',vramPct>=92?'bad-m':vramPct>=85?'warn-m':'good')
+ +metric('显卡在干活的比例',`${Math.round(gpuPct)}%`,gpuPct,
+   gpuPct>=99?'模型全部住在显卡里，这是最快的状态。':'有一部分被挤到内存里慢慢算，这是变慢的主因。',lvl(gpuPct))
+ +metric('能记住多长的对话',`${m.num_ctx} / 最多 ${m.ctx_max} 字`,ctxPct,
+   '记得越长，占的显存越多。够用就好，不必拉满。','good')
+ +`<div class="row"><button id="opt-open" class="cta magnetic">帮我优化</button>
+   <button id="detail-toggle">看详细数据</button></div>
+   <div id="opt-panel"></div><div id="detail" hidden><pre>${g.findings.join('\\n')}\\n\\n建议：\\n${g.recommendations.join('\\n')}</pre></div>`;
  countUp($('speed-n'),b.eval_tokens_per_sec);
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('.m-fill')
+  .forEach(f=>f.style.width=f.dataset.w+'%'),60));
+ $('detail-toggle').onclick=()=>{const el=$('detail');el.hidden=!el.hidden;
+  $('detail-toggle').textContent=el.hidden?'看详细数据':'收起详细数据';};
+ $('opt-open').onclick=()=>{
+  const rec=g.recommended_num_ctx||8192;
+  $('opt-panel').innerHTML=`<div class="opt-panel">
+   <p style="font-size:20px;font-weight:600;margin-bottom:6px">想优化哪些？</p>
+   <p class="mut">勾选的才会改，不勾的保持原样。</p>
+   <label class="opt"><input type="checkbox" value="ctx" checked><span><b>把记忆长度调到 ${rec} 字</b><p class="mut">让模型完整住进显卡，速度通常能回来一大截。会生成一个优化版模型，原来的不动。</p></span></label>
+   <label class="opt"><input type="checkbox" value="parallel"><span><b>一次只回答一个问题</b><p class="mut">避免多个问题同时挤显存，单人使用更稳。</p></span></label>
+   <label class="opt"><input type="checkbox" value="profiles"><span><b>生成三档配置</b><p class="mut">省显存、均衡、极限速度，导出成文件，随时切换。</p></span></label>
+   <div class="row"><button id="opt-apply" class="cta">就按勾选的优化</button>
+   <button id="opt-cancel">先不用了</button></div><div id="opt-result"></div></div>`;
+  $('opt-cancel').onclick=()=>$('opt-panel').innerHTML='';
+  $('opt-apply').onclick=async()=>{
+   const options=[...document.querySelectorAll('.opt input:checked')].map(i=>i.value);
+   if(!options.length){$('opt-result').innerHTML='<p class="mut" style="margin-top:16px">什么都没勾，那就保持原样。</p>';return;}
+   $('opt-apply').disabled=true;$('opt-apply').innerHTML='<span class="spin"></span>优化中…';
+   const r=await fetch('api/optimize',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model:$('model').value,options,recommended_ctx:rec})});
+   const d2=await r.json();$('opt-apply').disabled=false;$('opt-apply').textContent='就按勾选的优化';
+   $('opt-result').innerHTML=d2.error?`<p class="critical" style="margin-top:16px">${d2.error}</p>`
+    :'<pre>'+d2.done.join('\\n')+'</pre>';
+  };
+ };
 };
 $('explain').onclick=async()=>{
  $('explain').disabled=true;$('explain').innerHTML='<span class="spin"></span>云端解释中…';
@@ -294,6 +347,36 @@ def _doctor() -> dict:
     }
 
 
+def _metrics(bench: dict, vram_used, vram_total, weights_bytes) -> dict:
+    ceiling = round(256e9 / weights_bytes, 1) if weights_bytes else None
+    return {
+        "speed": bench.get("eval_tokens_per_sec"), "speed_ceiling": ceiling,
+        "vram_used_mib": vram_used, "vram_total_mib": vram_total,
+        "gpu_ratio": round(1 - (bench.get("cpu_offload_ratio") or 0), 3),
+        "num_ctx": bench.get("num_ctx"), "ctx_max": 40960,
+    }
+
+
+def _optimize(model: str, options: list, recommended_ctx) -> dict:
+    """按用户勾选执行优化；未勾选的项目不动。"""
+    done = []
+    if DEMO:
+        labels = {"ctx": f"已把记忆长度调到 {recommended_ctx or 8192}，并固化为专属版本（演示）",
+                  "parallel": "已限制为一次只回答一个问题，显存不再被并发挤占（演示）",
+                  "profiles": "已生成省显存 / 均衡 / 极限速度三档配置（演示）"}
+        return {"done": [labels[o] for o in options if o in labels], "demo": True}
+    if "ctx" in options and recommended_ctx:
+        ollama_client.create_variant("localpilot-optimized", model, int(recommended_ctx))
+        done.append(f"已把记忆长度调到 {recommended_ctx}，固化为 localpilot-optimized")
+    if "parallel" in options:
+        done.append("建议设置环境变量 OLLAMA_NUM_PARALLEL=1 后重启 Ollama，一次只回答一个问题")
+    if "profiles" in options:
+        from . import profile as profile_mod
+        profile_mod.export_profile(profile_mod.config_profiles(model, int(recommended_ctx or 8192)))
+        done.append("已生成三档配置 localpilot-profile.json")
+    return {"done": done}
+
+
 def _bench(model: str, num_ctx: int) -> dict:
     if DEMO:
         row = min(_DEMO_SWEEP, key=lambda r: abs(r["num_ctx"] - num_ctx))
@@ -312,7 +395,8 @@ def _bench(model: str, num_ctx: int) -> dict:
             size_vram_bytes=bench_dict["size_vram_bytes"], num_ctx=num_ctx,
             eval_tokens_per_sec=row["eval_tokens_per_sec"],
         )
-        return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(), "demo": True}
+        return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(), "demo": True,
+                "metrics": _metrics(bench_dict, 7359, 8188, 5029118464)}
     bench = ollama_client.benchmark(model, num_ctx=num_ctx)
     models = {m["name"]: m for m in ollama_client.list_models()}
     gpus = hardware.detect_gpus()
@@ -327,7 +411,11 @@ def _bench(model: str, num_ctx: int) -> dict:
         num_ctx=num_ctx,
         eval_tokens_per_sec=bench.eval_tokens_per_sec,
     )
-    return {"bench": bench.to_dict(), "diagnosis": diagnosis.to_dict()}
+    bench_dict = bench.to_dict()
+    return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(),
+            "metrics": _metrics(bench_dict, gpu.vram_used_mib if gpu else None,
+                                gpu.vram_total_mib if gpu else None,
+                                (models.get(model) or {}).get("size_bytes"))}
 
 
 def _sweep(model: str) -> dict:
@@ -406,6 +494,16 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 500)
 
     def do_POST(self) -> None:  # noqa: N802
+        if urlparse(self.path).path == "/api/optimize":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(min(length, 16384)) or b"{}")
+                self._send_json(_optimize(payload.get("model", ""),
+                                          payload.get("options") or [],
+                                          payload.get("recommended_ctx")))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+            return
         if urlparse(self.path).path != "/api/explain":
             self._send_json({"error": "not found"}, 404)
             return
