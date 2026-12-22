@@ -326,6 +326,9 @@ def _demo_doctor() -> dict:
         },
         "models": [{"name": _DEMO_MODEL, "size_bytes": 5029118464,
                     "parameter_size": "8.2B", "quantization": "Q4_K_M"},
+                   {"name": "modelscope.cn/Qwen/Qwen3-8B-GGUF:Q5_K_M",
+                    "size_bytes": 5850000000,
+                    "parameter_size": "8.2B", "quantization": "Q5_K_M"},
                    {"name": "localpilot-qwen3:latest", "size_bytes": 5029118464,
                     "parameter_size": "8.2B", "quantization": "Q4_K_M"}],
         "running": [], "ollama_error": None,
@@ -384,6 +387,30 @@ def _optimize(model: str, options: list, recommended_ctx) -> dict:
 
 def _bench(model: str, num_ctx: int) -> dict:
     if DEMO:
+        if "Q5_K_M" in model:
+            bench_dict = {
+                "model": model, "num_ctx": num_ctx, "num_predict": 64,
+                "eval_tokens_per_sec": 26.41,
+                "prompt_eval_tokens_per_sec": 120.0, "load_seconds": 0.01,
+                "total_seconds": 3.1, "size_bytes": 7230000000,
+                "size_vram_bytes": 6200000000, "cpu_offload_ratio": 0.14,
+                "response_preview": "（演示数据，来自 RTX 4060 Laptop 实测）",
+            }
+            diagnosis = diag.diagnose(
+                vram_total_mib=8188, vram_used_mib=7608, model_name=model,
+                weights_bytes=5850000000, size_bytes=bench_dict["size_bytes"],
+                size_vram_bytes=bench_dict["size_vram_bytes"], num_ctx=num_ctx,
+                eval_tokens_per_sec=26.41)
+            return {"bench": bench_dict, "diagnosis": diagnosis.to_dict(),
+                    "demo": True,
+                    "metrics": _metrics(bench_dict, 7608, 8188, 5850000000),
+                    "ledger": ledger_mod.build_ledger(
+                        vram_total_mib=8188, vram_used_mib=7608,
+                        weights_bytes=5850000000,
+                        size_bytes=bench_dict["size_bytes"],
+                        size_vram_bytes=bench_dict["size_vram_bytes"],
+                        num_ctx=num_ctx),
+                    "vram_total_mib": 8188}
         row = min(_DEMO_SWEEP, key=lambda r: abs(r["num_ctx"] - num_ctx))
         bench_dict = {
             "model": model, "num_ctx": num_ctx, "num_predict": 128,

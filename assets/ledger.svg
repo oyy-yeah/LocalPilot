@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="528" viewBox="0 0 880 528" font-family="sans-serif">
+<rect width="880" height="528" fill="#f4f4f2"/>
+<text x="48" y="64" font-size="34" font-weight="700" fill="#0a0a0a">显存账本</text>
+<text x="48" y="104" font-size="19" fill="#55554f">有点挤。</text>
+<text x="48" y="174" font-size="19" font-weight="600" fill="#0a0a0a">模型权重</text>
+<text x="832" y="174" font-size="17" text-anchor="end" fill="#55554f">5579 MiB · 68.1% · 实测</text>
+<rect x="48" y="186" width="784" height="10" rx="5" fill="#dcdcd8"/>
+<rect x="48" y="186" width="534" height="10" rx="5" fill="#0a0a0a"/>
+<text x="48" y="246" font-size="19" font-weight="600" fill="#0a0a0a">对话记忆（8192 字）</text>
+<text x="832" y="246" font-size="17" text-anchor="end" fill="#55554f">1316 MiB · 16.1% · 估算</text>
+<rect x="48" y="258" width="784" height="10" rx="5" fill="#dcdcd8"/>
+<rect x="48" y="258" width="126" height="10" rx="5" fill="#2b4bff"/>
+<text x="48" y="318" font-size="19" font-weight="600" fill="#0a0a0a">其他程序与框架开销</text>
+<text x="832" y="318" font-size="17" text-anchor="end" fill="#55554f">1695 MiB · 20.7% · 预留</text>
+<rect x="48" y="330" width="784" height="10" rx="5" fill="#dcdcd8"/>
+<rect x="48" y="330" width="162" height="10" rx="5" fill="#8a8a86"/>
+<text x="48" y="390" font-size="19" font-weight="600" fill="#0a0a0a">剩余空间</text>
+<text x="832" y="390" font-size="17" text-anchor="end" fill="#55554f">580 MiB · 7.1% · 实测</text>
+<rect x="48" y="402" width="784" height="10" rx="5" fill="#dcdcd8"/>
+<rect x="48" y="402" width="56" height="10" rx="5" fill="#0a0a0a"/>
+<text x="48" y="492" font-size="15" fill="#8a8a86">LocalPilot 显存账本 · 总量 8188 MiB · 实测=传感器读数 估算=总占用减权重 预留=框架区间</text>
+</svg>

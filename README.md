@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.svg" alt="LocalPilot" width="100%"></p>
+
 # LocalPilot — Ollama 爆显存（OOM）诊断与显存账本
 
 本地模型的显存账本与溢出诊断。跑着跑着突然 out of memory，不知道显存去哪了？一条命令看懂。
@@ -34,14 +36,29 @@ python -m localpilot diagnose --explain                  # 云端模型生成人
 
 云端解释只发送诊断摘要：硬件型号、配置参数、显存分解数字。**不含你的对话内容、文件路径、用户名和模型权重。**发送前会打印摘要全文让你确认；默认不自动上传。
 
-## 快速开始
+## 快速开始（三步）
 
-零第三方依赖，Python 3.10+ 即可（账本 PNG 导出可选 Pillow，没有则自动存 SVG）。
+前提：电脑有 NVIDIA 显卡，已装 [Ollama](https://ollama.com) 并拉过一个模型（如 `ollama pull qwen3:8b`），已装 Python 3.10+。
+
+**第一步** 下载本项目：点 GitHub 页面右上角绿色 **Code** 按钮 → **Download ZIP**，解压到任意文件夹。
+
+**第二步** 在解压出的文件夹里打开终端（Windows：在文件夹空白处右键 → 在终端中打开）。
+
+**第三步** 运行诊断：
 
 ```powershell
-python -m localpilot diagnose     # 一条命令诊断（主推）
-python -m localpilot serve        # Web 仪表盘 http://127.0.0.1:8765
+python -m localpilot diagnose --png ledger.png
 ```
+
+看到人话结论和显存账本，就成功了。想用网页版：
+
+```powershell
+python -m localpilot serve
+```
+
+浏览器打开 http://127.0.0.1:8765 。零第三方依赖；账本 PNG 导出可选 Pillow，没有则自动存 SVG。
+
+在线演示（作者本机实测数据回放）：http://115.29.166.209/localpilot/
 
 ## 全部功能（附属命令）
 

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" font-family="sans-serif">
+<rect width="1200" height="340" fill="#f4f4f2"/>
+<text x="64" y="86" font-size="20" letter-spacing="6" fill="#8a8a86">LOCALPILOT</text>
+<text x="64" y="168" font-size="64" font-weight="700" fill="#0a0a0a">显存去哪了，</text>
+<text x="64" y="244" font-size="64" font-weight="700" fill="#0a0a0a">一眼看清。</text>
+<g>
+<rect x="700" y="70" width="436" height="10" rx="5" fill="#dcdcd8"/>
+<rect x="700" y="70" height="10" rx="5" fill="#0a0a0a"><animate attributeName="width" from="0" to="297" dur="1.4s" fill="freeze" calcMode="spline" keySplines="0.22 1 0.36 1"/></rect>
+<rect x="700" y="120" width="436" height="10" rx="5" fill="#dcdcd8"/>
+<rect x="700" y="120" height="10" rx="5" fill="#2b4bff"><animate attributeName="width" from="0" to="70" dur="1.4s" begin="0.15s" fill="freeze" calcMode="spline" keySplines="0.22 1 0.36 1"/></rect>
+<rect x="700" y="170" width="436" height="10" rx="5" fill="#dcdcd8"/>
+<rect x="700" y="170" height="10" rx="5" fill="#8a8a86"><animate attributeName="width" from="0" to="89" dur="1.4s" begin="0.3s" fill="freeze" calcMode="spline" keySplines="0.22 1 0.36 1"/></rect>
+<rect x="700" y="220" width="436" height="10" rx="5" fill="#dcdcd8"/>
+<rect x="700" y="220" height="10" rx="5" fill="#0a0a0a"><animate attributeName="width" from="0" to="31" dur="1.4s" begin="0.45s" fill="freeze" calcMode="spline" keySplines="0.22 1 0.36 1"/></rect>
+</g>
+<text x="64" y="302" font-size="18" fill="#55554f">Ollama 爆显存诊断 · 一条命令 · 零依赖</text>
+</svg>
