@@ -98,3 +98,24 @@ class TestDiagnose(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QuantCompareTest(unittest.TestCase):
+    def test_q5_still_on_gpu(self):
+        from localpilot.quant import compare_rows
+        rows = [
+            {"model": "q4", "eval_tokens_per_sec": 43.88, "cpu_offload_ratio": 0.0},
+            {"model": "q5", "eval_tokens_per_sec": 38.0, "cpu_offload_ratio": 0.0},
+        ]
+        result = compare_rows(rows)
+        self.assertEqual(result["fastest"], "q4")
+        self.assertEqual(result["all_on_gpu"], ["q4", "q5"])
+        self.assertIn("-13.4%", result["verdict"])
+
+    def test_overflow_warns(self):
+        from localpilot.quant import compare_rows
+        rows = [
+            {"model": "q4", "eval_tokens_per_sec": 43.88, "cpu_offload_ratio": 0.0},
+            {"model": "q8", "eval_tokens_per_sec": 15.0, "cpu_offload_ratio": 0.4},
+        ]
+        self.assertIn("溢出显存", compare_rows(rows)["verdict"])

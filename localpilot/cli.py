@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import backends, cloud, diagnose as diag, gguf, guard as guard_mod, hardware, history, ollama_client, openai_bench, profile as profile_mod, recommend as recommend_mod, router as router_mod, report as report_mod, web
+from . import backends, cloud, diagnose as diag, gguf, guard as guard_mod, hardware, history, ollama_client, openai_bench, profile as profile_mod, quant as quant_mod, recommend as recommend_mod, router as router_mod, report as report_mod, web
 
 
 def _print_json(data: dict) -> None:
@@ -460,6 +460,48 @@ def cmd_drift(args) -> int:
     return 0
 
 
+def cmd_quant_compare(args) -> int:
+    """量化对比：固定上下文同题压测，比较速度/显存/卸载。"""
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    rows = []
+    for model in models:
+        print(f"压测 {model}（num_ctx={args.num_ctx}）…")
+        try:
+            bench = ollama_client.benchmark(model, num_ctx=args.num_ctx,
+                                            num_predict=args.num_predict)
+        except ollama_client.OllamaError as exc:
+            print(f"{model} 压测失败：{exc}", file=sys.stderr)
+            continue
+        rows.append({"model": model,
+                     "eval_tokens_per_sec": bench.eval_tokens_per_sec,
+                     "prompt_eval_tokens_per_sec": bench.prompt_eval_tokens_per_sec,
+                     "size_bytes": bench.size_bytes,
+                     "size_vram_bytes": bench.size_vram_bytes,
+                     "cpu_offload_ratio": bench.cpu_offload_ratio})
+    if not rows:
+        return 1
+    print("\n" + quant_mod.format_table(rows))
+    result = quant_mod.compare_rows(rows)
+    print("\n结论：" + result["verdict"])
+    history.record("quant-compare", {"num_ctx": args.num_ctx, "rows": rows,
+                                     "verdict": result["verdict"]})
+    if args.explain:
+        summary = ("量化对比实测（固定 num_ctx=" + str(args.num_ctx) + "）："
+                   + "; ".join(f"{r['model']} {r['eval_tokens_per_sec']} tok/s "
+                               f"卸载 {round((r['cpu_offload_ratio'] or 0) * 100)}%"
+                               for r in rows)
+                   + "。请解释量化等级取舍：质量、速度、显存三者如何权衡，"
+                     "给消费级显卡用户的选择建议。")
+        try:
+            explanation = cloud.chat(summary)
+            print("\n云端解释（OpenCSG 平台模型）：\n" + explanation["content"])
+            result["cloud_explanation"] = explanation["content"]
+        except Exception as exc:
+            print(f"云端解释失败：{exc}", file=sys.stderr)
+    _print_json({"quant_compare": rows, "result": result})
+    return 0
+
+
 def cmd_cloud_test(args) -> int:
     try:
         result = cloud.chat(args.prompt)
@@ -567,6 +609,13 @@ def main(argv: list[str] | None = None) -> int:
     drift.add_argument("--model", required=True)
     drift.add_argument("--num-ctx", type=int, default=8192)
     drift.set_defaults(func=cmd_drift)
+
+    quant = sub.add_parser("quant-compare", help="量化对比：固定上下文同题压测")
+    quant.add_argument("--models", required=True, help="逗号分隔的模型名")
+    quant.add_argument("--num-ctx", type=int, default=8192)
+    quant.add_argument("--num-predict", type=int, default=128)
+    quant.add_argument("--explain", action="store_true", help="让 OpenCSG 平台模型解释取舍")
+    quant.set_defaults(func=cmd_quant_compare)
 
     cloud_test = sub.add_parser("cloud-test", help="测试 OpenCSG 平台模型调用")
     cloud_test.add_argument("--prompt", default="用一句话介绍本地大模型推理的优势。")

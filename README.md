@@ -37,6 +37,7 @@ python -m localpilot serve --port 8765
 
 ### 压测与诊断
 - **基准测试**（`bench`）：指定上下文与生成长度，测生成速度、预填充速度、CPU 卸载比例，自动诊断瓶颈
+- **量化对比**（`quant-compare`）：固定上下文同题压测 Q4/Q5/Q8 等量化等级，比较速度、显存占用与 CPU 卸载，判断升一档量化值不值（`--explain` 云端解释取舍）
 - **多档扫描**（`sweep`）：多档上下文自动扫描，找出速度与上下文兼顾的最优配置
 - **OpenAI 兼容后端压测**（`bench-openai`）：LM Studio / llama.cpp / vLLM 等后端测首 token 延迟与生成速度
 - **GGUF 解析**（`gguf`）：直接下载模型文件的用户不用运行模型，解析文件头（架构、层数、KV 头数、量化等级）即可算显存预算、推荐上下文并给出 llama.cpp 启动命令
@@ -80,6 +81,7 @@ python -m localpilot route --prompt "用一句话介绍湛江" --model localpilo
 | `backends` | 检测 Ollama / LM Studio / llama.cpp / vLLM 与 GGUF 文件 |
 | `bench` | 基准测试并诊断瓶颈（`--explain` 云端解释，`--report` 出报告） |
 | `sweep` | 多档上下文自动扫描，找最优配置 |
+| `quant-compare` | 量化对比：固定上下文同题压测 |
 | `bench-openai` | 压测 OpenAI 兼容后端 |
 | `gguf` | 解析 GGUF 文件并推荐上下文 |
 | `predict` | KV Cache 溢出预测（运行前） |
@@ -111,6 +113,7 @@ localpilot/
   ollama_client.py  Ollama 模型状态与基准测试
   openai_bench.py   OpenAI 兼容后端压测
   gguf.py           GGUF 文件头解析与显存预算
+  quant.py          量化对比与取舍结论
   diagnose.py       瓶颈诊断、溢出预测、上下文推荐、Modelfile 生成
   router.py         本地优先 / 云端兜底路由
   guard.py          运行时守护监控
