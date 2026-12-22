@@ -166,6 +166,8 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div id="quant-result"></div>
 <h3 style="font-size:26px;margin:72px 0 6px">这张卡，适合什么</h3>
 <div id="recommend-result"></div>
+<h3 style="font-size:26px;margin:72px 0 6px">值得一试</h3>
+<div id="models-result"></div>
 </section></div>
 <div class="view" id="view-machine" hidden><section>
 <div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
@@ -313,13 +315,17 @@ $('quant-run').onclick=async()=>{
    <div class="m-head"><span style="font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.03em">${r.model}</span><span class="m-val">显卡 ${r.gpu}% · 记忆 8192 字</span></div>
    <div class="result-num" style="font-size:clamp(56px,8vw,110px);margin:14px 0">${r.speed}<small> 字/秒</small></div>
    <div class="m-track" style="height:14px"><div class="m-fill" style="width:0" data-w="${r.speed/max*100}"></div></div>
+   <div class="m-head" style="margin-top:14px"><span class="m-val">显存 ${r.vram_mib} / ${d.vram_total_mib} MiB</span><span class="m-val">权重 ${r.weights_gib} GiB</span></div>
+   <div class="m-track"><div class="m-fill" style="width:0;background:${r.gpu>=99?'var(--ink)':'var(--warn)'}" data-w="${r.vram_mib/d.vram_total_mib*100}"></div></div>
   </div>`).join('')
-  +'<p class="mut" style="margin-top:20px">升一档，慢了多少，数字自己会说话</p>';
+  +(d.rows.length>1?`<p class="mut" style="margin-top:20px">慢了 ${Math.round((1-d.rows[1].speed/d.rows[0].speed)*100)}% · 多占 ${(d.rows[1].weights_gib-d.rows[0].weights_gib).toFixed(2)} GiB</p>`:'');
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#quant-result .m-fill')
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 (async()=>{const d=await (await fetch('api/recommend')).json();
- $('recommend-result').innerHTML=d.rows.map((r,i)=>`<div class="metric"><div class="m-head"><span class="m-name"><span class="tag" style="margin-right:14px">0${i+1}</span>${r.params_b}B</span><span class="m-val">${r.fits?r.quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div><div class="m-track"><div class="m-fill" style="width:${r.fits?Math.min(r.weights_gib/8*100,100):100}%;${r.fits?'':'background:var(--line)'}"></div></div></div>`).join('');})();
+ $('recommend-result').innerHTML=d.rows.map((r,i)=>`<div class="metric"><div class="m-head"><span class="m-name"><span class="tag" style="margin-right:14px">0${i+1}</span>${r.params_b}B${r.params_b===8?'<span class="badge">适合</span>':''}</span><span class="m-val">${r.fits?r.quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div><div class="m-track"><div class="m-fill" style="width:${r.fits?Math.min(r.weights_gib/8*100,100):100}%;${r.fits?'':'background:var(--line)'}"></div></div></div>`).join('');})();
+(async()=>{const d=await (await fetch('api/models')).json();
+ $('models-result').innerHTML=d.models.map(m=>`<div class="metric"><div class="m-head"><span class="m-name" style="font-size:20px">${m.name}${m.fits?'<span class="badge">装得下</span>':''}</span><span class="m-val">${m.params} · ${m.quant} · ${m.weights_gib} GiB</span></div><div class="m-head" style="margin-top:8px"><span class="mut">${m.note}</span><a href="${m.url}" target="_blank" rel="noopener" style="color:var(--accent);font-size:14px">官网 →</a></div></div>`).join('');})();
 async function loadProfiles(rec){
  const el=$('profile-cards');if(!el)return;
  const d=await (await fetch('api/profiles?'+new URLSearchParams({model:$('model').value,recommended_ctx:rec}))).json();
@@ -642,9 +648,11 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/api/quant":
                 if DEMO:
                     self._send_json({"rows": [
-                        {"model": "Qwen3-8B Q4_K_M", "speed": 40.89, "gpu": 100},
-                        {"model": "Qwen3-8B Q5_K_M", "speed": 26.41, "gpu": 86}],
-                        "demo": True})
+                        {"model": "Qwen3-8B Q4_K_M", "speed": 40.89, "gpu": 100,
+                         "vram_mib": 7291, "weights_gib": 4.68},
+                        {"model": "Qwen3-8B Q5_K_M", "speed": 26.41, "gpu": 86,
+                         "vram_mib": 7608, "weights_gib": 5.45}],
+                        "vram_total_mib": 8188, "demo": True})
                 else:
                     rows = []
                     for name in ("modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M",
@@ -652,8 +660,28 @@ class Handler(BaseHTTPRequestHandler):
                         b = ollama_client.benchmark(name, num_ctx=8192, num_predict=64)
                         rows.append({"model": name.split(":")[-1],
                                      "speed": b.eval_tokens_per_sec,
-                                     "gpu": round((1 - (b.cpu_offload_ratio or 0)) * 100)})
-                    self._send_json({"rows": rows})
+                                     "gpu": round((1 - (b.cpu_offload_ratio or 0)) * 100),
+                                     "vram_mib": b.vram_used_mib,
+                                     "weights_gib": round((b.size_bytes or 0) / 1073741824, 2)})
+                    self._send_json({"rows": rows, "vram_total_mib": 8188})
+            elif parsed.path == "/api/models":
+                self._send_json({"models": [
+                    {"name": "Qwen3-8B", "params": "8B", "quant": "Q4_K_M",
+                     "weights_gib": 4.68, "fits": True,
+                     "note": "中文与代码均衡", "url": "https://ollama.com/library/qwen3"},
+                    {"name": "Llama 3.1-8B", "params": "8B", "quant": "Q4_K_M",
+                     "weights_gib": 4.7, "fits": True,
+                     "note": "英文生态成熟", "url": "https://ollama.com/library/llama3.1"},
+                    {"name": "DeepSeek-R1-Distill-7B", "params": "7B", "quant": "Q4_K_M",
+                     "weights_gib": 4.1, "fits": True,
+                     "note": "推理链见长", "url": "https://ollama.com/library/deepseek-r1"},
+                    {"name": "Gemma3-4B", "params": "4B", "quant": "Q4_K_M",
+                     "weights_gib": 2.5, "fits": True,
+                     "note": "轻量，多模态", "url": "https://ollama.com/library/gemma3"},
+                    {"name": "Qwen3-14B", "params": "14B", "quant": "Q4_K_M",
+                     "weights_gib": 8.2, "fits": False,
+                     "note": "这张卡装不下", "url": "https://ollama.com/library/qwen3"},
+                ]})
             elif parsed.path == "/api/profiles":
                 query = parse_qs(parsed.query)
                 model = (query.get("model") or [""])[0]
