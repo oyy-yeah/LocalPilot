@@ -123,7 +123,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/machine">本机数据</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/features">全部功能</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/machine">本机数据</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">Ollama · 显存账本 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑在它<em>该有</em>的速度</span></span></h1>
@@ -158,12 +158,8 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div id="sweep-result"><p class="mut">结果会排成一列，最合适的那一档，自己会亮起来。</p></div>
 </section></div>
 <div class="view" id="view-machine" hidden><section>
-<div class="sec-head"><span class="no">/ 04</span><h2>这台机器</h2></div>
+<div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
 <div id="machine-body"><p class="mut"><span class="spin"></span>读取中…</p></div>
-</section></div>
-<div class="view" id="view-features" hidden><section>
-<div class="sec-head"><span class="no">/ 03</span><h2>全部，都在这里</h2></div>
-<div class="feat-grid" id="feat-grid"></div>
 </section></div>
 <footer><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
 </div><script>
@@ -290,10 +286,10 @@ const FEATURES=[
  ["云端兜底","本地优先","跑不动的长题，透明地交给云端；不想上云的，永远留在本地。"]
 ];
 const featHTML=FEATURES.map((f,i)=>`<div class="feat"><span class="tag">${f[0]}</span><span class="idx" style="float:right;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)">${String(i+1).padStart(2,'0')}</span><h3>${f[1]}</h3><p class="mut">${f[2]}</p></div>`).join('');
-$('feat-grid').innerHTML=featHTML;$('feat-grid-home').innerHTML=featHTML;
+$('feat-grid-home').innerHTML=featHTML;
 function route(){
  const h=location.hash.replace('#/','')||'home';
- const name=['home','bench','sweep','features','machine'].includes(h)?h:'home';
+ const name=['home','bench','sweep','machine'].includes(h)?h:'home';
  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+name);
  document.querySelectorAll('.nav-links a').forEach(a=>
   a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
