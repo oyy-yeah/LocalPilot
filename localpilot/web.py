@@ -32,7 +32,10 @@ body{background:var(--paper);color:var(--ink);font-family:Inter,Arial,"Microsoft
 nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:22px 0;mix-blend-mode:difference;color:#fff}
 .logo{font-size:18px;font-weight:600;letter-spacing:-.02em}
 .tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut)}
-nav .tag{color:#fff;opacity:.7}
+.nav-links{display:flex;gap:28px}
+.nav-links a{color:#fff;text-decoration:none;font-size:14px;font-weight:500;position:relative;padding:4px 0}
+.nav-links a::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:0;background:#fff;transition:width .35s cubic-bezier(.16,1,.3,1)}
+.nav-links a:hover::after,.nav-links a.active::after{width:100%}
 .hero{padding:9vh 0 6vh}
 .hero .tag{display:block;margin-bottom:28px}
 h1{font-size:clamp(56px,10.5vw,148px);line-height:.98;font-weight:600;letter-spacing:-.035em}
@@ -80,6 +83,16 @@ pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-si
 .sweep-row.best .sweep-fill{background:var(--accent)}
 .sweep-row.best .ctx{color:var(--accent);font-weight:600}
 .badge{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;padding:3px 12px;font-size:12px;margin-left:10px;vertical-align:2px}
+.feat-grid{display:grid;grid-template-columns:repeat(3,1fr);border-left:1px solid var(--line);margin-top:48px}
+.feat{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:30px 26px 38px;transition:background .4s,color .4s}
+.feat:nth-child(-n+3){border-top:1px solid var(--line)}
+.feat:hover{background:var(--ink);color:var(--paper)}
+.feat:hover .mut{color:#b9b9b4}.feat:hover .tag{color:var(--accent)}
+.feat h3{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:40px 0 10px}
+.view{animation:viewin .7s cubic-bezier(.16,1,.3,1)}
+@keyframes viewin{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+@media(max-width:900px){.feat-grid{grid-template-columns:repeat(2,1fr)}.nav-links{gap:16px}}
+@media(max-width:560px){.feat-grid{grid-template-columns:1fr}}
 footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -88,8 +101,9 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 </style></head><body>
 <div id="progress"></div>
 <div class="wrap">
-<nav><div class="logo">LocalPilot®</div><div class="tag">Local Inference Tuning Agent — 2026</div></nav>
-<header class="hero">
+<nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">压测诊断</a><a href="#/sweep">多档扫描</a><a href="#/features">全部功能</a></div></nav>
+<div class="view" id="view-home"><header class="hero">
 <span class="tag">面向消费级显卡 · 本地优先 · 云端兜底</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑在它<em>该有</em>的速度。</span></span></h1>
 <p>自动检测硬件、压测、诊断 KV Cache 溢出，一键固化最优配置；复杂问题交给 OpenCSG 云端模型解释。</p>
@@ -100,8 +114,9 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <div class="cell"><span class="tag">VRAM · 显存</span><span class="idx">02</span><div id="gpu"></div></div>
  <div class="cell"><span class="tag">Models · 本地模型</span><span class="idx">03</span><div id="models"></div></div>
  <div class="cell"><span class="tag">Backends · 推理后端</span><span class="idx">04</span><div id="backends"></div></div>
-</div>
-<section class="reveal">
+<section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>它能做什么</h2></div>
+<div class="feat-grid" id="feat-grid-home"></div></section></div>
+<div class="view" id="view-bench" hidden><section>
 <div class="sec-head"><span class="no">/ 01</span><h2>压测与诊断</h2></div>
 <div class="row">
  <select id="model"></select>
@@ -113,7 +128,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 </div>
 <div id="result" class="mut">选择模型与上下文后开始压测。建议先用默认大上下文测一次，再用推荐值对比。</div>
 </section>
-<section class="reveal">
+</section></div><div class="view" id="view-sweep" hidden><section>
 <div class="sec-head"><span class="no">/ 02</span><h2>多档扫描</h2></div>
 <div class="row">
  <select id="sweep-model"></select>
@@ -122,6 +137,11 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 </div>
 <div id="sweep-result"><p class="mut">扫描结果将以图表呈现，最优档位自动标记。</p></div>
 </section>
+</section></div>
+<div class="view" id="view-features" hidden><section>
+<div class="sec-head"><span class="no">/ 03</span><h2>全部功能</h2></div>
+<div class="feat-grid" id="feat-grid"></div>
+</section></div>
 <footer><span class="tag">LocalPilot — 开放引力 OPC 先锋挑战赛（盐城站）</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
 </div><script>
 const $=id=>document.getElementById(id);let last=null;
@@ -192,6 +212,29 @@ $('sweep-run').onclick=async()=>{
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('.sweep-fill')
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
+const FEATURES=[
+ ["检测画像","硬件画像 + 显存账本","看清显卡带宽、能力分级与显存去向，下载模型前就选对规模与量化。"],
+ ["压测诊断","KV Cache 溢出诊断","实测速度与 CPU 卸载，定位溢出原因，运行前还能预测是否必然溢出。"],
+ ["多档扫描","一条命令找甜点位","五档上下文自动扫描，速度与上下文兼顾的最优配置直接给出。"],
+ ["量化对比","Q4 / Q5 取舍","固定上下文同题压测，升一档量化值不值，数据说话。"],
+ ["一键固化","最优配置固化","生成优化变体与三档配置档位，可复现、可分享。"],
+ ["运行时守护","温度与显存监控","降频与 OOM 风险提前告警，配置漂移自动检测。"],
+ ["多后端","Ollama / LM Studio / llama.cpp / vLLM","主流部署方式一键识别，GGUF 文件直接解析推荐。"],
+ ["云端兜底","OpenCSG 平台模型","本地优先，超长或失败自动上云，隐私模式永不上云。"],
+ ["一条命令","setup 全流程","检测到冒烟六步自动完成，新用户零门槛。"]];
+const featHTML=FEATURES.map((f,i)=>`<div class="feat"><span class="tag">${f[0]}</span><span class="idx" style="float:right;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)">${String(i+1).padStart(2,'0')}</span><h3>${f[1]}</h3><p class="mut">${f[2]}</p></div>`).join('');
+$('feat-grid').innerHTML=featHTML;$('feat-grid-home').innerHTML=featHTML;
+function route(){
+ const h=location.hash.replace('#/','')||'home';
+ const name=['home','bench','sweep','features'].includes(h)?h:'home';
+ document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+name);
+ document.querySelectorAll('.nav-links a').forEach(a=>
+  a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
+ scrollTo({top:0,behavior:'instant'});
+ document.querySelectorAll('#view-'+name+' .reveal').forEach(el=>el.classList.add('in'));
+}
+addEventListener('hashchange',route);route();
+
 load();
 </script></body></html>
 """
