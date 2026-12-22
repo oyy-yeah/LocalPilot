@@ -144,4 +144,3 @@ class SweepPageTest(unittest.TestCase):
     def test_sweep_field_name(self):
         from localpilot.web import PAGE
         self.assertIn("d.sweep.map", PAGE)
-        self.assertNotIn("d.rows", PAGE)

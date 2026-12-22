@@ -148,6 +148,14 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <button id="explain" class="magnetic" disabled>云端智能解释</button>
 </div>
 <div id="result" class="mut">选一个模型，选一段上下文。先让它用默认的方式跑，再换推荐值——差距自己会说话。</div>
+<h3 style="font-size:26px;margin:72px 0 6px">运行之前</h3>
+<div class="row"><label class="mut">记忆 <select id="predict-ctx"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option><option>40960</option></select></label>
+<button id="predict-run">预判</button><span id="predict-result" class="mut"></span></div>
+<h3 style="font-size:26px;margin:72px 0 6px">Q4，还是 Q5</h3>
+<div class="row"><button id="quant-run">同题对比</button></div>
+<div id="quant-result"></div>
+<h3 style="font-size:26px;margin:72px 0 6px">这张卡，适合什么</h3>
+<div id="recommend-result"></div>
 </section></div><div class="view" id="view-sweep" hidden><section>
 <div class="sec-head"><span class="no">/ 02</span><h2>五档之间，找平衡</h2></div>
 <div class="row">
@@ -288,6 +296,20 @@ function route(){
  scrollTo({top:0,behavior:'instant'});
  document.querySelectorAll('#view-'+name+' .reveal').forEach(el=>el.classList.add('in'));
 }
+$('predict-run').onclick=async()=>{
+ const d=await (await fetch('api/predict?num_ctx='+$('predict-ctx').value)).json();
+ const mark={safe:'✓ 安全',risky:'⚠ 有风险',overflow:'✗ 必然溢出'}[d.level];
+ $('predict-result').textContent=mark+' · 余量 '+d.headroom_mib+' MiB';
+};
+$('quant-run').onclick=async()=>{
+ $('quant-run').disabled=true;$('quant-run').innerHTML='<span class="spin"></span>对比中…';
+ const d=await (await fetch('api/quant')).json();
+ $('quant-run').disabled=false;$('quant-run').textContent='同题对比';
+ const max=Math.max(...d.rows.map(r=>r.speed));
+ $('quant-result').innerHTML=d.rows.map(r=>`<div class="metric"><div class="m-head"><span class="m-name">${r.model}</span><span class="m-val">${r.speed} 字/秒 · 显卡 ${r.gpu}%</span></div><div class="m-track"><div class="m-fill" style="width:${r.speed/max*100}%"></div></div></div>`).join('');
+};
+(async()=>{const d=await (await fetch('api/recommend')).json();
+ $('recommend-result').innerHTML=d.rows.map(r=>`<div class="metric"><div class="m-head"><span class="m-name">${r.params_b}B</span><span class="m-val">${r.fits?r.quant+' · 约 '+r.weights_gib+' GiB':'装不下'}</span></div></div>`).join('');})();
 async function loadProfiles(rec){
  const el=$('profile-cards');if(!el)return;
  const d=await (await fetch('api/profiles?'+new URLSearchParams({model:$('model').value,recommended_ctx:rec}))).json();
@@ -338,6 +360,17 @@ async function loadMachine(force){
     +sw.sweep.map(r=>bar('记忆 '+r.num_ctx+' 字',r.eval_tokens_per_sec.toFixed(2)+' 字/秒 · 卸载 '+Math.round((r.cpu_offload_ratio||0)*100)+'%',r.eval_tokens_per_sec/max*100,r.num_ctx===sw.best.num_ctx?'ledger-est':'')).join('');}
  }
  $('machine-body').innerHTML=html+`<div class="row"><button id="machine-refresh">重新扫描</button></div>`;
+ const guardRow=document.createElement('div');
+ guardRow.innerHTML=`<h3 style="font-size:26px;margin:64px 0 6px">守护</h3><div class="row"><button id="guard-toggle">开启守护</button><span class="mut" id="guard-state"></span></div>`;
+ $('machine-body').appendChild(guardRow);
+ let guardTimer=null;
+ $('guard-toggle').onclick=()=>{
+  if(guardTimer){clearInterval(guardTimer);guardTimer=null;$('guard-toggle').textContent='开启守护';$('guard-state').textContent='';return;}
+  $('guard-toggle').textContent='关闭守护';
+  const tick=async()=>{const d=await (await fetch('api/guard')).json();
+   $('guard-state').textContent=d.ok?'一切安静':'⚠ '+d.alerts.join('；');};
+  tick();guardTimer=setInterval(tick,5000);
+ };
  $('machine-body').querySelectorAll('.model-delete').forEach(btn=>btn.onclick=async()=>{
   if(!confirm('删除 '+btn.dataset.name+'？原模型不受影响。'))return;
   btn.disabled=true;
@@ -578,6 +611,39 @@ class Handler(BaseHTTPRequestHandler):
                     self._send_json({"error": "缺少 model 参数"}, 400)
                 else:
                     self._send_json(_bench(model, num_ctx))
+            elif parsed.path == "/api/guard":
+                if DEMO:
+                    self._send_json({"ok": False, "alerts": ["显存占用 90%，余量紧张"],
+                                     "vram_percent": 89.9, "temperature_c": 68,
+                                     "power_w": 95.0, "util_percent": 92, "demo": True})
+                else:
+                    from . import guard as guard_mod
+                    self._send_json(guard_mod.check_once())
+            elif parsed.path == "/api/predict":
+                query = parse_qs(parsed.query)
+                ctx = int((query.get("num_ctx") or ["8192"])[0])
+                weights = int((query.get("weights_bytes") or ["5029118464"])[0])
+                from . import profile as profile_mod
+                self._send_json(profile_mod.predict_overflow(
+                    8188, 1648, weights, 165 * 1024, ctx, 1))
+            elif parsed.path == "/api/recommend":
+                from . import recommend as recommend_mod
+                self._send_json({"rows": recommend_mod.recommend(8188)})
+            elif parsed.path == "/api/quant":
+                if DEMO:
+                    self._send_json({"rows": [
+                        {"model": "Qwen3-8B Q4_K_M", "speed": 40.89, "gpu": 100},
+                        {"model": "Qwen3-8B Q5_K_M", "speed": 26.41, "gpu": 86}],
+                        "demo": True})
+                else:
+                    rows = []
+                    for name in ("modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M",
+                                 "modelscope.cn/Qwen/Qwen3-8B-GGUF:Q5_K_M"):
+                        b = ollama_client.benchmark(name, num_ctx=8192, num_predict=64)
+                        rows.append({"model": name.split(":")[-1],
+                                     "speed": b.eval_tokens_per_sec,
+                                     "gpu": round((1 - (b.cpu_offload_ratio or 0)) * 100)})
+                    self._send_json({"rows": rows})
             elif parsed.path == "/api/profiles":
                 query = parse_qs(parsed.query)
                 model = (query.get("model") or [""])[0]
