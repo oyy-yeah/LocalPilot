@@ -410,7 +410,8 @@ def cmd_guard(args) -> int:
     """运行时守护：持续监控显存/温度/功耗并告警。"""
     print(f"守护监控 {args.seconds} 秒（每 {args.interval} 秒采样，Ctrl+C 停止）…")
     try:
-        samples = guard_mod.guard(seconds=args.seconds, interval=args.interval)
+        samples = guard_mod.guard(seconds=args.seconds, interval=args.interval,
+                                  auto_stop=args.auto_stop)
     except KeyboardInterrupt:
         print("已停止。")
         return 0
@@ -656,6 +657,8 @@ def main(argv: list[str] | None = None) -> int:
     guard_cmd = sub.add_parser("guard", help="运行时守护监控")
     guard_cmd.add_argument("--seconds", type=int, default=60)
     guard_cmd.add_argument("--interval", type=int, default=5)
+    guard_cmd.add_argument("--auto-stop", action="store_true",
+                           help="显存≥98%% 或温度≥90°C 时自动停止正在运行的模型")
     guard_cmd.set_defaults(func=cmd_guard)
 
     route = sub.add_parser("route", help="智能路由：本地优先，云端兜底")

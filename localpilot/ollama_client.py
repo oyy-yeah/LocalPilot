@@ -172,3 +172,17 @@ def delete_model(name: str, base: str = DEFAULT_BASE) -> dict:
             return {"deleted": name, "status": resp.status}
     except urllib.error.URLError as exc:
         raise OllamaError(f"删除失败：{exc}") from exc
+
+
+def stop_model(name: str, base: str = DEFAULT_BASE) -> dict:
+    """立即停止模型运行并释放显存（keep_alive=0），模型文件保留。"""
+    payload = {"model": name, "keep_alive": 0}
+    req = urllib.request.Request(
+        f"{base}/api/generate",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return {"stopped": name, "status": resp.status}
+    except urllib.error.URLError as exc:
+        raise OllamaError(f"停止失败：{exc}") from exc

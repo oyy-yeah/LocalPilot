@@ -30,11 +30,11 @@ def check_once() -> dict:
         "gpu": gpu.name, "vram_used_mib": gpu.vram_used_mib,
         "vram_total_mib": gpu.vram_total_mib, "vram_percent": round(vram_percent, 1),
         "temperature_c": gpu.temperature_c, "power_w": gpu.power_w,
-        "util_percent": gpu.util_percent,
+        "util_percent": gpu.utilization_pct,
     }
 
 
-def guard(seconds: int = 60, interval: int = 5) -> list[dict]:
+def guard(seconds: int = 60, interval: int = 5, auto_stop: bool = False) -> list[dict]:
     samples = []
     end = time.time() + seconds
     while True:
@@ -45,6 +45,17 @@ def guard(seconds: int = 60, interval: int = 5) -> list[dict]:
         print(f"[{sample['time']}] 显存 {sample.get('vram_used_mib')}/{sample.get('vram_total_mib')} MiB "
               f"({sample.get('vram_percent')}%) 温度 {sample.get('temperature_c')}°C "
               f"功耗 {sample.get('power_w')}W 利用率 {sample.get('util_percent')}% · {status}")
+        if auto_stop and not sample["ok"] and (
+                (sample.get("vram_percent") or 0) >= 98
+                or (sample.get("temperature_c") or 0) >= 90):
+            from . import ollama_client
+            for item in ollama_client.running_models():
+                try:
+                    ollama_client.stop_model(item["name"])
+                    print(f"已自动停止 {item['name']}，显存释放中。")
+                except ollama_client.OllamaError as exc:
+                    print(str(exc))
+            break
         if time.time() >= end:
             break
         time.sleep(min(interval, max(end - time.time(), 0)))
