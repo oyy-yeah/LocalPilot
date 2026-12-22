@@ -237,7 +237,6 @@ $('run').onclick=async()=>{
    <p style="font-size:20px;font-weight:600;margin-bottom:6px">想优化哪些？</p>
    <p class="mut">勾选的才会改，不勾的保持原样。</p>
    <label class="opt"><input type="checkbox" value="ctx" checked><span><b>把记忆长度调到 ${rec} 字</b><p class="mut">让模型完整住进显卡，速度通常能回来一大截。会生成一个优化版模型，原来的不动。</p></span></label>
-   <label class="opt"><input type="checkbox" value="parallel"><span><b>一次只回答一个问题</b><p class="mut">避免多个问题同时挤显存，单人使用更稳。</p></span></label>
    <label class="opt"><input type="checkbox" value="profiles"><span><b>生成三档配置</b><p class="mut">省显存、均衡、极限速度，导出成文件，随时切换。</p></span></label>
    <div class="row"><button id="opt-apply" class="cta">就按勾选的优化</button>
    <button id="opt-cancel">先不用了</button></div><div id="opt-result"></div></div>`;
@@ -295,6 +294,20 @@ function route(){
   a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
  scrollTo({top:0,behavior:'instant'});
  document.querySelectorAll('#view-'+name+' .reveal').forEach(el=>el.classList.add('in'));
+}
+async function loadProfiles(rec){
+ const el=$('profile-cards');if(!el)return;
+ const d=await (await fetch('api/profiles?'+new URLSearchParams({model:$('model').value,recommended_ctx:rec}))).json();
+ el.innerHTML='<p style="font-size:17px;font-weight:600;margin:28px 0 4px">三档配置</p><p class="mut">点一档，立刻切换</p>'
+  +Object.entries(d.profiles).map(([name,cfg])=>`<div class="metric"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">记忆 ${cfg.num_ctx} 字</span></div><div class="row" style="margin-top:10px"><button class="profile-apply" data-name="${name}" data-ctx="${cfg.num_ctx}">切换到这一档</button><span class="mut" id="profile-state-${name}"></span></div></div>`).join('');
+ el.querySelectorAll('.profile-apply').forEach(btn=>btn.onclick=async()=>{
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span>切换中…';
+  const r=await fetch('api/apply-profile',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({model:$('model').value,profile:btn.dataset.name,num_ctx:+btn.dataset.ctx})});
+  const d2=await r.json();btn.disabled=false;btn.textContent='切换到这一档';
+  el.querySelectorAll('[id^="profile-state-"]').forEach(x=>x.textContent='');
+  $('profile-state-'+btn.dataset.name).textContent=d2.error||'当前档位';
+ });
 }
 addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();});route();
 let machineLoaded=false;
@@ -400,14 +413,11 @@ def _optimize(model: str, options: list, recommended_ctx) -> dict:
     done = []
     if DEMO:
         labels = {"ctx": f"已把记忆长度调到 {recommended_ctx or 8192}，并固化为专属版本（演示）",
-                  "parallel": "已限制为一次只回答一个问题，显存不再被并发挤占（演示）",
                   "profiles": "已生成省显存 / 均衡 / 极限速度三档配置（演示）"}
         return {"done": [labels[o] for o in options if o in labels], "demo": True}
     if "ctx" in options and recommended_ctx:
         ollama_client.create_variant("localpilot-optimized", model, int(recommended_ctx))
         done.append(f"已把记忆长度调到 {recommended_ctx}，固化为 localpilot-optimized")
-    if "parallel" in options:
-        done.append("建议设置环境变量 OLLAMA_NUM_PARALLEL=1 后重启 Ollama，一次只回答一个问题")
     if "profiles" in options:
         from . import profile as profile_mod
         profile_mod.export_profile(profile_mod.config_profiles(model, int(recommended_ctx or 8192)))
@@ -555,6 +565,12 @@ class Handler(BaseHTTPRequestHandler):
                     self._send_json({"error": "缺少 model 参数"}, 400)
                 else:
                     self._send_json(_bench(model, num_ctx))
+            elif parsed.path == "/api/profiles":
+                query = parse_qs(parsed.query)
+                model = (query.get("model") or [""])[0]
+                rec = int((query.get("recommended_ctx") or ["8192"])[0])
+                from . import profile as profile_mod
+                self._send_json(profile_mod.config_profiles(model, rec))
             elif parsed.path == "/api/sweep":
                 query = parse_qs(parsed.query)
                 model = (query.get("model") or [""])[0]
@@ -568,6 +584,22 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 500)
 
     def do_POST(self) -> None:  # noqa: N802
+        if urlparse(self.path).path == "/api/apply-profile":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(min(length, 16384)) or b"{}")
+                name = payload.get("profile", "均衡")
+                ctx = int(payload.get("num_ctx") or 8192)
+                model = payload.get("model", "")
+                if DEMO:
+                    self._send_json({"done": f"已切换到「{name}」档（记忆 {ctx} 字）（演示）",
+                                     "demo": True})
+                else:
+                    ollama_client.create_variant("localpilot-optimized", model, ctx)
+                    self._send_json({"done": f"已切换到「{name}」档，优化版模型 localpilot-optimized 已更新（记忆 {ctx} 字）"})
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+            return
         if urlparse(self.path).path == "/api/optimize":
             try:
                 length = int(self.headers.get("Content-Length") or 0)
