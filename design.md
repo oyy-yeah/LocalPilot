@@ -51,8 +51,7 @@
 | Hero 标题逐行升起 | translateY(110%)→0，1s cubic-bezier(.16,1,.3,1)，行间延迟 .12s，overflow hidden 遮罩 |
 | 副文淡入 | opacity 0→1，1s，延迟 .5s |
 | 跑马灯 | 等宽大写关键词横向无限滚动 22s linear，上下细线 |
-| 滚动揭示 | IntersectionObserver，opacity+translateY(36px)，.9s 同曲线，threshold .12 |
-| 自定义光标 | 14px 圆环 difference 混合，hover 交互元素放大到 64px 实心；触屏设备禁用 |
+| 滚动揭示 | IntersectionObserver，opacity+translateY(36px)，.9s 同曲线，threshold 0 + rootMargin -8%，另加 600ms 兜底显示 |
 | 磁吸按钮 | mousemove 时按钮向光标偏移 25%/35%，离开回弹 |
 | 数字滚动 | countUp 1.1s easeOutCubic（显存、速度大数字） |
 | 条形动画 | width 0→目标，1.1–1.2s 同曲线 |

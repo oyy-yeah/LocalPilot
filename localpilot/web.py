@@ -23,7 +23,7 @@ PAGE = """<!DOCTYPE html>
 :root{--ink:#0a0a0a;--paper:#f4f4f2;--mut:#8a8a86;--line:#dcdcd8;--accent:#2b4bff;--ok:#0a7d4f;--warn:#b25e00;--bad:#c62828}
 *{box-sizing:border-box;margin:0}
 html{scroll-behavior:smooth}
-body{background:var(--paper);color:var(--ink);font-family:Inter,Arial,"Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;overflow-x:hidden;cursor:none}
+body{background:var(--paper);color:var(--ink);font-family:Inter,Arial,"Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;overflow-x:hidden}
 @media(pointer:coarse){body{cursor:auto}#cursor{display:none}}
 #cursor{position:fixed;width:14px;height:14px;border:1.5px solid var(--ink);border-radius:50%;pointer-events:none;z-index:99;transform:translate(-50%,-50%);transition:width .25s,height .25s,background .25s;mix-blend-mode:difference;border-color:#fff}
 #cursor.big{width:64px;height:64px;background:#fff}
@@ -86,7 +86,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.sweep-row{grid-template-columns:84px 1fr 140px}}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{padding:0 20px}}
 </style></head><body>
-<div id="cursor"></div><div id="progress"></div>
+<div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo">LocalPilot®</div><div class="tag">Local Inference Tuning Agent — 2026</div></nav>
 <header class="hero">
@@ -127,15 +127,12 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 const $=id=>document.getElementById(id);let last=null;
 const words="DETECT — BENCHMARK — DIAGNOSE — OPTIMIZE — GUARD — ROUTE — ";
 $('mq').textContent=words.repeat(6);
-const cur=$('cursor');
-addEventListener('mousemove',e=>{cur.style.left=e.clientX+'px';cur.style.top=e.clientY+'px'});
-document.querySelectorAll('button,select,.cell,.sweep-row').forEach(el=>{
- el.addEventListener('mouseenter',()=>cur.classList.add('big'));
- el.addEventListener('mouseleave',()=>cur.classList.remove('big'));});
+
 addEventListener('scroll',()=>{const h=document.documentElement;
  $('progress').style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%'},{passive:true});
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:0,rootMargin:'0px 0px -8% 0px'});
 document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+setTimeout(()=>document.querySelectorAll('.reveal').forEach(el=>{const r=el.getBoundingClientRect();if(r.top<innerHeight)el.classList.add('in')}),600);
 document.querySelectorAll('.magnetic').forEach(btn=>{
  btn.addEventListener('mousemove',e=>{const r=btn.getBoundingClientRect();
   btn.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.25}px,${(e.clientY-r.top-r.height/2)*.35}px)`});
