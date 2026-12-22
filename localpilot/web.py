@@ -326,7 +326,8 @@ async function loadMachine(force){
   +bar('空闲',`${g.vram_free_mib} MiB`,g.vram_free_mib/g.vram_total_mib*100,'good')
   +bar('利用率',`${(g.utilization_pct??g.util_percent)}%`,(g.utilization_pct??g.util_percent)||0);
  html+=`<h3 style="font-size:26px;margin:64px 0 6px">本地模型</h3>`
-  +d.models.map(m=>bar(m.name.split('/').pop(),`${m.parameter_size||''} ${m.quantization||''} · ${(m.size_bytes/1073741824).toFixed(2)} GiB`,m.size_bytes/1073741824/8*100)).join('');
+  +d.models.map(m=>bar(m.name.split('/').pop(),`${m.parameter_size||''} ${m.quantization||''} · ${(m.size_bytes/1073741824).toFixed(2)} GiB`,m.size_bytes/1073741824/8*100)
+   +`<div class="row" style="margin:-6px 0 14px"><button class="model-delete" data-name="${m.name}">删除这个模型</button><span class="mut" id="del-${CSS.escape(m.name)}"></span></div>`).join('');
  html+=`<h3 style="font-size:26px;margin:64px 0 6px">推理后端</h3>`
   +(d.backends||[]).map(b=>`<div class="metric"><div class="m-head"><span class="m-name">${b.name}</span><span class="m-val">${b.base} · ${b.models.length} 个模型</span></div></div>`).join('');
  const model=d.models[0]?d.models[0].name:'';
@@ -337,6 +338,15 @@ async function loadMachine(force){
     +sw.sweep.map(r=>bar('记忆 '+r.num_ctx+' 字',r.eval_tokens_per_sec.toFixed(2)+' 字/秒 · 卸载 '+Math.round((r.cpu_offload_ratio||0)*100)+'%',r.eval_tokens_per_sec/max*100,r.num_ctx===sw.best.num_ctx?'ledger-est':'')).join('');}
  }
  $('machine-body').innerHTML=html+`<div class="row"><button id="machine-refresh">重新扫描</button></div>`;
+ $('machine-body').querySelectorAll('.model-delete').forEach(btn=>btn.onclick=async()=>{
+  if(!confirm('删除 '+btn.dataset.name+'？原模型不受影响。'))return;
+  btn.disabled=true;
+  const r=await fetch('api/delete-model',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({model:btn.dataset.name})});
+  const d2=await r.json();
+  if(d2.error){btn.disabled=false;alert(d2.error);return;}
+  localStorage.removeItem('localpilot-machine');machineLoaded=false;loadMachine(true);
+ });
  localStorage.setItem('localpilot-machine',JSON.stringify({html,at:Date.now()}));
  $('machine-refresh').onclick=()=>{machineLoaded=false;$('machine-body').innerHTML='<p class="mut"><span class="spin"></span>重新扫描中…大概 2 分钟</p>';loadMachine(true);};
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('#machine-body .m-fill')
@@ -587,6 +597,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 500)
 
     def do_POST(self) -> None:  # noqa: N802
+        if urlparse(self.path).path == "/api/delete-model":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(min(length, 16384)) or b"{}")
+                name = payload.get("model", "")
+                if DEMO:
+                    self._send_json({"done": f"已删除 {name}（演示）", "demo": True})
+                else:
+                    self._send_json(ollama_client.delete_model(name))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+            return
         if urlparse(self.path).path == "/api/apply-profile":
             try:
                 length = int(self.headers.get("Content-Length") or 0)

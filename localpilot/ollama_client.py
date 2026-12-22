@@ -159,3 +159,16 @@ def benchmark(
                 )
             break
     return result
+
+
+def delete_model(name: str, base: str = DEFAULT_BASE) -> dict:
+    """删除一个 Ollama 模型（变体删除不影响共用权重的基础模型）。"""
+    req = urllib.request.Request(
+        f"{base}/api/delete",
+        data=json.dumps({"model": name}).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="DELETE")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return {"deleted": name, "status": resp.status}
+    except urllib.error.URLError as exc:
+        raise OllamaError(f"删除失败：{exc}") from exc
