@@ -164,7 +164,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div class="sec-head"><span class="no">/ 03</span><h2>量化对比</h2></div>
 <div class="row"><button id="quant-run" class="cta magnetic">同题对比</button><span class="mut">同样的题，两种分量</span></div>
 <div id="quant-result"></div>
-<h3 style="font-size:26px;margin:72px 0 6px">这张卡，适合什么</h3>
+<h3 style="font-size:26px;margin:72px 0 6px">您的显卡更适合的模型参数</h3>
 <div id="recommend-result"></div>
 <h3 style="font-size:26px;margin:72px 0 6px">值得一试</h3>
 <div id="models-result"></div>
