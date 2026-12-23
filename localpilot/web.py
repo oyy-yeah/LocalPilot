@@ -18,7 +18,7 @@ from . import backends, cloud, diagnose as diag, hardware, ledger as ledger_mod,
 PAGE = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LocalPilot — 本地模型的显存账本与溢出诊断</title>
+<title>LocalPilot — 本地模型的显存去向与溢出诊断</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -150,9 +150,9 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a><a href="#/assistant">助手</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">显存去向</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a><a href="#/assistant">助手</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
-<span class="tag">Ollama · 显存账本 · 溢出诊断</span>
+<span class="tag">Ollama · 显存去向 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
 <div class="hero-cta"><a class="btn cta magnetic" href="#/bench">量一量</a><a class="btn magnetic" href="#/quant">Q4，还是 Q5</a></div>
 </header>
@@ -217,7 +217,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <button id="chat-send" class="cta">发送</button>
 </div>
 </section></div>
-<footer><div class="foot-word">LocalPilot</div><div class="foot-row"><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></div></footer>
+<footer><div class="foot-word">LocalPilot</div><div class="foot-row"><span class="tag">LocalPilot — 本地模型的显存去向与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></div></footer>
 </div><script>
 const $=id=>document.getElementById(id);let last=null;
 const words="LEDGER — DIAGNOSE — EXPLAIN — OPTIMIZE — ";
@@ -280,13 +280,37 @@ $('run').onclick=async()=>{
    gpuPct>=99?'模型全部住在显卡里，这是最快的状态。':'有一部分被挤到内存里慢慢算，这是变慢的主因。',lvl(gpuPct))
  +metric('能记住多长的对话',`${m.num_ctx} / 最多 ${m.ctx_max} 字`,ctxPct,
    '记得越长，占的显存越多。够用就好，不必拉满。','good')
- +`<h3 style="font-size:26px;margin:56px 0 6px">显存账本</h3><p class="mut" style="margin-bottom:12px">实测 · 估算 · 预留</p>`+ledgerRows
+ +`<h3 style="font-size:26px;margin:56px 0 6px">显存去向</h3><p class="mut" style="margin-bottom:12px">实测 · 估算 · 预留</p>`+ledgerRows
  +`<div class="row"><button id="opt-open" class="cta magnetic">帮我优化</button>
-   <button id="detail-toggle">看详细数据</button></div>
+   <button id="detail-toggle">看详细数据</button>
+   <button id="export-png">导出图片</button><button id="export-csv">导出 CSV</button></div>
    <div id="opt-panel"></div><div id="detail" hidden style="margin-top:36px">${g.findings.map(f=>`<div class="metric"><span style="font-size:17px">${f}</span></div>`).join('')}<p class="tag" style="margin:32px 0 4px">建议</p>${g.recommendations.map(f=>`<div class="metric"><span style="font-size:17px">${f}</span></div>`).join('')}</div>`;
  countUp($('speed-n'),b.eval_tokens_per_sec);
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll('.m-fill')
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
+ $('export-csv').onclick=()=>{
+  const rows=[['名称','MiB','占比','类型'],...(d.ledger||[]).map(r=>[r.name,r.mib,(r.mib/d.vram_total_mib*100).toFixed(1)+'%',r.kind])];
+  const csv='\ufeff'+rows.map(r=>r.join(',')).join('\\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='vram.csv';a.click();
+ };
+ $('export-png').onclick=()=>{
+  const c=document.createElement('canvas');c.width=900;c.height=120+(d.ledger||[]).length*90;
+  const x=c.getContext('2d');
+  x.fillStyle='#f4f4f2';x.fillRect(0,0,c.width,c.height);
+  x.fillStyle='#0a0a0a';x.font='600 34px sans-serif';x.fillText('显存去向',48,64);
+  (d.ledger||[]).forEach((r,i)=>{
+   const y=120+i*90;
+   x.font='20px sans-serif';x.fillStyle='#0a0a0a';x.fillText(r.name,48,y);
+   x.fillStyle='#8a8a86';x.fillText(r.mib+' MiB · '+r.kind,620,y);
+   x.fillStyle='#dcdcd8';x.fillRect(48,y+16,804,10);
+   x.fillStyle=r.kind==='估算'?'#2b4bff':r.kind==='预留'?'#8a8a86':'#0a0a0a';
+   x.fillRect(48,y+16,804*r.mib/d.vram_total_mib,10);
+  });
+  const a=document.createElement('a');a.href=c.toDataURL('image/png');
+  a.download='vram.png';a.click();
+ };
  $('detail-toggle').onclick=()=>{const el=$('detail');el.hidden=!el.hidden;
   $('detail-toggle').textContent=el.hidden?'看详细数据':'收起详细数据';};
  $('opt-open').onclick=async()=>{
@@ -325,7 +349,7 @@ $('sweep-run').onclick=async()=>{
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 const FEATURES=[
- ["显存账本","显存去哪了","权重、对话记忆、其他开销、剩余空间。实测、估算、预留，各自标明。","diagnose"],
+ ["显存去向","显存去哪了","权重、对话记忆、其他开销、剩余空间。实测、估算、预留，各自标明。","diagnose"],
  ["溢出诊断","慢，总有原因","速度与卸载一起量，溢出在哪里，一眼可见；还没运行，也能预知。","predict"],
  ["检测画像","先看清这张卡","带宽、分级、显存的去向。下载之前，心里先有数。","profile"],
  ["多档扫描","五档之间","上下文一档档试过去，速度与空间的平衡点，自己浮出来。","sweep"],

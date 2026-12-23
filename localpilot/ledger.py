@@ -1,4 +1,4 @@
-"""显存账本：把显存去向拆开给用户看。
+"""显存去向：把显存去向拆开给用户看。
 
 数字分三档标注，诚实是信任资产：
 - 实测：nvidia-smi 总占用、模型文件大小
@@ -37,7 +37,7 @@ def build_ledger(*, vram_total_mib: int, vram_used_mib: int,
 
 
 def render_text(rows: list[dict], vram_total_mib: int) -> str:
-    lines = ["显存账本（你的显存去哪了）", "─" * 52]
+    lines = ["显存去向（你的显存去哪了）", "─" * 52]
     for row in rows:
         mib = row["mib"]
         if mib is None:
@@ -78,7 +78,7 @@ def render_svg(rows: list[dict], vram_total_mib: int, title: str,
                      f'rx="5" fill="{colors.get(row["kind"], "#0a0a0a")}"/>')
         y += row_h
     parts.append(f'<text x="48" y="{height - 36}" font-size="15" fill="#8a8a86">'
-                 f'LocalPilot 显存账本 · 总量 {vram_total_mib} MiB · '
+                 f'LocalPilot 显存去向 · 总量 {vram_total_mib} MiB · '
                  f'实测=传感器读数 估算=总占用减权重 预留=框架区间</text>')
     parts.append("</svg>")
     return "\n".join(parts)
@@ -130,7 +130,7 @@ def save_image(rows: list[dict], vram_total_mib: int, title: str,
                                fill=colors.get(row["kind"], "#0a0a0a"))
         y += row_h
     draw.text((48, height - 44),
-              f"LocalPilot 显存账本 · 总量 {vram_total_mib} MiB · 实测/估算/预留三档标注",
+              f"LocalPilot 显存去向 · 总量 {vram_total_mib} MiB · 实测/估算/预留三档标注",
               fill="#8a8a86", font=font(14))
     img.save(path)
     return path

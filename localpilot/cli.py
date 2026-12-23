@@ -43,7 +43,7 @@ def cmd_doctor(_args) -> int:
 
 
 def cmd_diagnose(args) -> int:
-    """一条命令诊断：人话结论 + 显存账本 + 修复建议。"""
+    """一条命令诊断：人话结论 + 显存去向 + 修复建议。"""
     gpus = hardware.detect_gpus()
     if not gpus:
         print("未检测到 NVIDIA 显卡，无法诊断显存。", file=sys.stderr)
@@ -87,8 +87,8 @@ def cmd_diagnose(args) -> int:
         print(f"\n一条命令修复：python -m localpilot optimize --model {model} --apply")
     if args.png:
         saved = ledger_mod.save_image(rows, gpu.vram_total_mib,
-                                      "显存账本", verdict, args.png)
-        print(f"\n账本图已保存 {saved}，可以发到群里。")
+                                      "显存去向", verdict, args.png)
+        print(f"\n显存去向图已保存 {saved}，可以发到群里。")
     if args.explain:
         summary = cloud.build_summary(model, bench.to_dict(), diagnosis.to_dict())
         print("\n将发送给云端模型的诊断摘要全文（只含硬件与配置数字，"
@@ -321,7 +321,7 @@ def cmd_history(args) -> int:
 
 
 def cmd_profile(_args) -> int:
-    """硬件画像 + 显存账本。"""
+    """硬件画像 + 显存去向。"""
     gpus = hardware.detect_gpus()
     if not gpus:
         print("未检测到 NVIDIA 显卡。", file=sys.stderr)
@@ -334,7 +334,7 @@ def cmd_profile(_args) -> int:
     print(f"适合：{prof['suitable']}")
     if prof["decode_ceiling_note"]:
         print(prof["decode_ceiling_note"])
-    print(f"显存账本：已用 {gpu.vram_used_mib} / {gpu.vram_total_mib} MiB"
+    print(f"显存去向：已用 {gpu.vram_used_mib} / {gpu.vram_total_mib} MiB"
           f"（{ledger['usage_percent']}%），空闲 {ledger['free_mib']} MiB")
     _print_json({"profile": prof, "ledger": ledger})
     return 0
@@ -401,7 +401,7 @@ def cmd_launch(args) -> int:
             print(f"冒烟通过 ✓ 首 token {result['ttft_seconds']}s，生成 {result['eval_tokens_per_sec']} tok/s")
     except Exception as exc:
         print(f"冒烟失败：{exc}", file=sys.stderr)
-        print("回退建议：降上下文一档（sweep 找最优）、换更低量化，或检查显存是否被其他程序占满（profile 看账本）。")
+        print("回退建议：降上下文一档（sweep 找最优）、换更低量化，或检查显存是否被其他程序占满（profile 看显存去向）。")
         return 1
     return 0
 
@@ -550,7 +550,7 @@ def cmd_quant_compare(args) -> int:
                                f"卸载 {round((r['cpu_offload_ratio'] or 0) * 100)}%"
                                for r in rows)
                    + "。请解释量化等级取舍：质量、速度、显存三者如何权衡，"
-                     "给消费级显卡用户的选择建议（不超过250字，直接给结论）。")
+                     "给消费级显卡用户的选择建议。")
         try:
             explanation = cloud.chat(summary)
             print("\n云端解释（OpenCSG 平台模型）：\n" + explanation["content"])
@@ -578,13 +578,13 @@ def cmd_serve(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="localpilot", description="本地模型的显存账本与溢出诊断")
+    parser = argparse.ArgumentParser(prog="localpilot", description="本地模型的显存去向与溢出诊断")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    diagnose_cmd = sub.add_parser("diagnose", help="一条命令诊断：为什么慢/为什么爆显存 + 显存账本")
+    diagnose_cmd = sub.add_parser("diagnose", help="一条命令诊断：为什么慢/为什么爆显存 + 显存去向")
     diagnose_cmd.add_argument("--model", default=None, help="模型名，默认第一个")
     diagnose_cmd.add_argument("--num-ctx", type=int, default=8192)
-    diagnose_cmd.add_argument("--png", default=None, help="把账本导出成图片，如 ledger.png")
+    diagnose_cmd.add_argument("--png", default=None, help="把显存去向导出成图片，如 ledger.png")
     diagnose_cmd.add_argument("--explain", action="store_true",
                               help="把诊断摘要发给 OpenCSG 云端模型生成修复步骤")
     diagnose_cmd.set_defaults(func=cmd_diagnose)
@@ -635,7 +635,7 @@ def main(argv: list[str] | None = None) -> int:
     hist.add_argument("--limit", type=int, default=20)
     hist.set_defaults(func=cmd_history)
 
-    sub.add_parser("profile", help="硬件画像与显存账本").set_defaults(func=cmd_profile)
+    sub.add_parser("profile", help="硬件画像与显存去向").set_defaults(func=cmd_profile)
 
     predict = sub.add_parser("predict", help="KV Cache 溢出预测（运行前）")
     predict.add_argument("--file", required=True, help="GGUF 模型文件路径")

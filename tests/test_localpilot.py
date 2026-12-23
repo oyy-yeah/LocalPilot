@@ -136,8 +136,8 @@ class LedgerTest(unittest.TestCase):
                                    size_vram_bytes=5988784536, num_ctx=8192)
         self.assertEqual([r["kind"] for r in rows], ["实测", "估算", "预留", "实测"])
         self.assertEqual(rows[0]["mib"], 4796)
-        self.assertIn("显存账本", ledger.render_text(rows, 8188))
-        self.assertIn("<svg", ledger.render_svg(rows, 8188, "显存账本", "结论"))
+        self.assertIn("显存去向", ledger.render_text(rows, 8188))
+        self.assertIn("<svg", ledger.render_svg(rows, 8188, "显存去向", "结论"))
 
 
 class SweepPageTest(unittest.TestCase):
