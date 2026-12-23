@@ -1,74 +1,79 @@
-<p align="center"><img src="assets/banner.svg" alt="LocalPilot" width="100%"></p>
+> [!IMPORTANT]
+> 最新动态(2026.12.23): 网页版新增「助手」页，报错粘贴过去翻译成人话；量化对比独立成页。演示站 http://115.29.166.209/localpilot/
 
-# LocalPilot
+<div align="center">
+
+# 本地模型显存账本 (LocalPilot)
+
+![python](https://img.shields.io/badge/Python-3.10%2B-blue) ![deps](https://img.shields.io/badge/依赖-零第三方-green) ![license](https://img.shields.io/badge/License-MIT-lightgrey) ![demo](https://img.shields.io/badge/演示站-在线-orange)
+
+**如果这个工具帮你省了查报错的时间，点个 Star 吧。欢迎 PR。**
+
+</div>
+
+> [!NOTE]
+> 1. 前提：NVIDIA 显卡 + 已装 Ollama 并拉过一个模型 + Python 3.10 以上。没有显卡的话大概用不上。
+> 2. 云端解释和助手要 OpenCSG 的 API Key（gw-sk- 开头），通过环境变量 `OPENCSG_API_KEY` 注入。密钥别写进代码，我吃过亏就不展开了。
 
 我电脑是 RTX 4060 Laptop，8GB 显存。第一次跑 Qwen3-8B 的时候它慢得离谱，一秒十来个字。我以为是模型不行。后来才发现，是默认上下文 40960 把显存撑爆了，一半层被挤到 CPU 上慢慢算。
 
 这个工具就是为这种时候写的。一条命令，它告诉你显存去哪了。
 
-```powershell
-python -m localpilot diagnose --png ledger.png
-```
+| 功能（⭐= 近期新增） | 描述 |
+|---|---|
+| 显存账本 | 权重、对话记忆、其他开销、剩余空间，一笔一笔排开。数字分实测/估算/预留三档，误差写在脸上 |
+| 一条命令诊断 | `python -m localpilot diagnose --png ledger.png`，人话结论 + 账本图 |
+| 一键优化 | 调到平衡点并固化成变体。原模型不动，变体不好删掉就行 |
+| ⭐ 助手 | 网页版对话页。报错粘贴过去，云端模型翻译成人话。本地模型没下好也能用 |
+| ⭐ 量化对比 | 同一道题比 Q4 和 Q5。我测下来 8GB 卡升 Q5 慢了四成，可能你的卡不一样，自己测 |
+| 多档扫描 | 上下文一档档试过去，找速度和记忆的平衡点 |
+| 运行前预判 | 会不会爆显存，先算再说 |
+| 模型推荐 | 按显存推荐能跑的规模。下载前先问它，省得下完 5GB 才发现跑不动 |
+| 运行时守护 | 盯着显存和温度。顶到 98% 可以自动停模型，默认不开 |
+| 云端解释 | 诊断摘要发给平台模型生成修复步骤。发送前全文打印，你看过再决定 |
+| 智能路由 | 本地优先，跑不动才走云端。走了哪条路它会明说 |
 
-```
-它被显存拖住了。调一调，速度能回来一大截。
-打字速度 12.38 字/秒 · 显卡在干活的比例 54%
+我自己那台机器，上下文从 40960 调到 8192，速度 12.38 涨到 40.89。大概 3.3 倍。模型全住进显卡了。就这一下。
 
-显存账本（你的显存去哪了）
-模型权重            4796 MiB  58.6% [实测]
-对话记忆（40960 字）  4575 MiB  55.9% [估算]  ← 溢出的主因
-其他程序与框架开销    1648 MiB  20.1% [预留]
-剩余空间             829 MiB  10.1% [实测]
-```
+# Installation
 
-账本里的数字我分了三档。实测是传感器读的，估算是算出来的，预留是框架开销的大概区间。误差就写在脸上，不装懂。
+### 安装方法I：直接运行 (Windows, Linux or MacOS) ⭐推荐
 
-看懂之后修起来也简单：
-
-```powershell
-python -m localpilot optimize --model <模型名> --apply
-```
-
-我自己那台机器，上下文从 40960 调到 8192，速度 12.38 涨到 40.89，大概 3.3 倍。模型全住进显卡了。就这一下。
-
-还有个云端解释。把诊断摘要发给 OpenCSG 的平台模型，它用人话给你修复步骤。发之前摘要全文会打印出来，你看过再决定。里面只有硬件型号、配置参数和显存数字。你的对话内容不在里面，文件路径也不在。
-
-## 怎么跑起来
-
-前提就三样。NVIDIA 显卡，装了 Ollama 并拉过一个模型，Python 3.10 以上。
-
-下载这个仓库，解压。在文件夹里打开终端，跑：
+1. **下载**：点 GitHub 页面右上角绿色 **Code** 按钮 → **Download ZIP**，解压。或者 `git clone https://github.com/oyy-yeah/LocalPilot.git`
+2. **打开终端**：在解压出的文件夹里，Windows 右键 → 在终端中打开
+3. **运行诊断**：
 
 ```powershell
 python -m localpilot diagnose --png ledger.png
 ```
 
-看到账本就成了。想要网页版就 `python -m localpilot serve`，浏览器开 http://127.0.0.1:8765 。零第三方依赖，这点我挺坚持的。账本导出 PNG 要 Pillow，没有的话自动存 SVG，也能看。
+看到账本就成了。想要网页版：
 
-在线演示在这：http://115.29.166.209/localpilot/ 。是我本机实测数据的回放，点一点大概就知道长什么样。
+```powershell
+python -m localpilot serve
+```
 
-## 还能干什么
+浏览器开 http://127.0.0.1:8765 。零第三方依赖，这点我挺坚持的。账本导出 PNG 要 Pillow，没有的话自动存 SVG，也能看。
 
-诊断是主角。其他的都是配角，我简单列一下。
+### 安装方法II：云端解释配置（可选）
 
-`doctor` 看设备和模型。`profile` 给显卡画像，顺便算速度上限。`recommend` 按显存推荐能跑的模型规模，下载前先问它，省得下完 5GB 才发现跑不动。`sweep` 把上下文一档档试过去找平衡点。`quant-compare` 同一道题比 Q4 和 Q5，我测下来 8GB 卡升 Q5 慢了四成，质量还没见涨，可能你的卡不一样，自己测。
-
-`predict` 是运行前预判。会不会爆，先算再说。`guard` 盯着显存和温度，顶到 98% 可以自动停模型，默认不开，要加 `--auto-stop`。`history` 存历次压测结果。`route` 本地优先，跑不动才走云端，走了哪条路它会明说。
-
-网页版里还有个助手。报错粘贴过去，它翻译成人话。本地模型没下好的时候也能用，因为它接的是云端。
-
-## 云端模型怎么配
-
-去 OpenCSG 个人设置里建一个 API Key，gw-sk- 开头。然后：
+去 OpenCSG 个人设置里建 API Key，然后：
 
 ```powershell
 $env:OPENCSG_API_KEY=<redacted>
 python -m localpilot cloud-test
 ```
 
-密钥别写进代码。我吃过亏就不展开了。
+<details>
+<summary>云端会发什么出去？点击展开</summary>
 
-## 命令一览
+只有诊断摘要：硬件型号、配置参数、显存分解数字。你的对话内容不在里面，文件路径也不在，用户名也不在。发送前摘要全文会打印出来。默认不自动上传。
+
+</details>
+
+# Advanced Usage
+
+### I：命令一览
 
 | 命令 | 作用 |
 |---|---|
@@ -89,10 +94,34 @@ python -m localpilot cloud-test
 | `cloud-test` | 测试平台模型调用 |
 | `serve` | 启动 Web 仪表盘 |
 
-## 测试
+### II：测试
 
 ```powershell
 python -m unittest discover -s tests -v
+```
+
+# Updates
+
+### I：动态
+
+1. 助手页上线：报错翻译 + 选模型建议，云端模型带限流
+2. 量化对比独立成页，附模型推荐和官网链接
+3. 本机数据页：缓存、删模型、守护开关
+4. 账本诊断页：一键优化 + 三档配置切换
+
+### II：版本
+
+- version 0.3: 助手页、量化对比页、守护自动停止
+- version 0.2: 显存账本、diagnose 旗舰命令、网页版重做
+- version 0.1: 压测、扫描、固化，基础功能
+
+已知问题：演示站是作者本机实测数据回放，不是你的机器。想看自己的数据，本地跑 serve。
+
+### III：参考与学习
+
+```
+# Ollama: https://ollama.com
+# OpenCSG: https://opencsg.com
 ```
 
 代码都在 `localpilot/` 里，一个文件管一件事。`web.py` 最大，因为页面也塞在里面。我觉得这样挺好，下载下来就能跑，不用装一堆东西。
