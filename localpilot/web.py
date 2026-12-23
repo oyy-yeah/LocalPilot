@@ -28,7 +28,7 @@ html{scroll-behavior:smooth}
 body{background:var(--paper);color:var(--ink);font-family:Inter,Arial,"Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;overflow-x:hidden}
 #progress{position:fixed;top:0;left:0;height:2px;background:var(--accent);width:0;z-index:98}
 .wrap{max-width:1240px;margin:0 auto;padding:0 32px}
-nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:18px 0;background:rgba(244,244,242,.85);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);border-bottom:1px solid var(--line);color:var(--ink)}
+nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:18px max(32px,calc(50vw - 620px));margin:0 calc(50% - 50vw);background:rgba(244,244,242,.85);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);border-bottom:1px solid var(--line);color:var(--ink)}
 .logo{font-size:18px;font-weight:600;letter-spacing:-.02em}
 .tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut)}
 .nav-links{display:flex;gap:28px}
@@ -144,7 +144,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.sweep-row{grid-template-columns:84px 1fr 140px}}
-@media(max-width:640px){nav{flex-direction:column;align-items:flex-start;gap:12px;padding:16px 0}.nav-links{gap:18px;flex-wrap:wrap}.hero{padding:7vh 0 5vh}.feat{min-height:0}.sea{padding:9vh 20px}.sea-row{grid-template-columns:112px 1fr 98px;gap:14px}.sea-num{font-size:22px}}
+@media(max-width:640px){nav{flex-direction:column;align-items:flex-start;gap:12px;padding:16px 20px}.nav-links{gap:18px;flex-wrap:wrap}.hero{padding:7vh 0 5vh}.feat{min-height:0}.sea{padding:9vh 20px}.sea-row{grid-template-columns:112px 1fr 98px;gap:14px}.sea-num{font-size:22px}}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{padding:0 20px}}
 </style></head><body>
 <div id="progress"></div>
