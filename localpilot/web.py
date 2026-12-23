@@ -448,6 +448,17 @@ async function loadMachine(force){
 }
 
 const chatHistory=[];
+function md(t){
+ let h=t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+ h=h.replace(/\\*\\*([^*]+)\\*\\*/g,'<strong>$1</strong>');
+ h=h.replace(/`([^`]+)`/g,'<code style="font-family:ui-monospace,monospace;background:var(--line);padding:1px 6px;border-radius:4px">$1</code>');
+ h=h.split('\\n').map(line=>{
+  if(/^\\s*[-*] /.test(line))return '<p style="padding-left:18px">· '+line.replace(/^\\s*[-*] /,'')+'</p>';
+  if(/^\\s*\\d+[.、] /.test(line))return '<p style="padding-left:18px">'+line+'</p>';
+  return line?'<p>'+line+'</p>':'<p style="height:10px"></p>';
+ }).join('');
+ return h;
+}
 async function sendChat(){
  const text=$('chat-input').value.trim();if(!text)return;
  $('chat-input').value='';
@@ -461,7 +472,7 @@ async function sendChat(){
   $('chat-wait').remove();
   const reply=d.error||d.content;
   chatHistory.push({role:'assistant',content:reply});
-  $('chat-log').innerHTML+=`<div class="metric"><p style="font-size:17px;line-height:1.75;white-space:pre-wrap">${reply.replace(/</g,'&lt;')}</p></div>`;
+  $('chat-log').innerHTML+=`<div class="metric"><div style="font-size:17px;line-height:1.75">${md(reply)}</div></div>`;
  }catch(e){$('chat-wait').textContent='没连上，再试一次';}
  scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
 }
