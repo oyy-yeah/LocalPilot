@@ -422,10 +422,31 @@ let historyLoaded=false;
 async function loadHistory(){
  if(historyLoaded)return;historyLoaded=true;
  const d=await (await fetch('api/history')).json();
- const rows=(d.entries||[]).filter(e=>e.speed);
+ const rows=(d.entries||[]).filter(e=>e.speed&&e.num_ctx);
  if(!rows.length){$('history-body').innerHTML='<p class="mut">还没有记录。跑一次压测，这里就有第一行了</p>';return;}
- const max=Math.max(...rows.map(e=>e.speed));
- $('history-body').innerHTML=rows.slice().reverse().map(e=>`<div class="metric"><div class="m-head"><span class="m-name">${e.time}</span><span class="m-val">${e.speed} 字/秒 · 记忆 ${e.num_ctx||'—'} 字</span></div><div class="m-track"><div class="m-fill" style="width:${e.speed/max*100}%"></div></div></div>`).join('');
+ const W=1100,H=520,P={l:70,r:30,t:40,b:60};
+ const xs=rows.map(e=>Math.log2(e.num_ctx)),ys=rows.map(e=>e.speed);
+ const x0=Math.min(...xs)-0.5,x1=Math.max(...xs)+0.5,y1=Math.max(...ys)*1.15;
+ const X=v=>P.l+(v-x0)/(x1-x0)*(W-P.l-P.r);
+ const Y=v=>H-P.b-v/y1*(H-P.t-P.b);
+ let g='';
+ for(let i=0;i<=4;i++){const v=y1/4*i;g+=`<line x1="${P.l}" y1="${Y(v)}" x2="${W-P.r}" y2="${Y(v)}" stroke="#dcdcd8"/><text x="${P.l-10}" y="${Y(v)+4}" text-anchor="end" font-size="13" fill="#8a8a86">${v.toFixed(0)}</text>`;}
+ [4096,8192,16384,32768,40960].forEach(c=>{if(Math.log2(c)>=x0&&Math.log2(c)<=x1)g+=`<text x="${X(Math.log2(c))}" y="${H-P.b+26}" text-anchor="middle" font-size="13" fill="#8a8a86">${c}</text>`;});
+ const sorted=[...rows].sort((a,b)=>a.num_ctx-b.num_ctx);
+ const line=sorted.map(e=>`${X(Math.log2(e.num_ctx))},${Y(e.speed)}`).join(' ');
+ const best=rows.reduce((a,b)=>a.speed>b.speed?a:b);
+ const dots=rows.map(e=>{const cx=X(Math.log2(e.num_ctx)),cy=Y(e.speed);const isBest=e===best;
+  return `<circle cx="${cx}" cy="${cy}" r="${isBest?7:5}" fill="${isBest?'#2b4bff':'#0a0a0a'}"><title>${e.time} · ${e.speed} 字/秒 · 记忆 ${e.num_ctx} 字</title></circle>
+  <text x="${cx+12}" y="${cy-10}" font-size="14" font-weight="${isBest?'700':'400'}" fill="${isBest?'#2b4bff':'#0a0a0a'}">${e.speed}</text>`;}).join('');
+ $('history-body').innerHTML=`
+ <p class="mut" style="margin-bottom:8px">速度（字/秒）随记忆长度变化 · 蓝点是最快的一次 · 悬停看时间</p>
+ <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+ ${g}
+ <polyline points="${line}" fill="none" stroke="#0a0a0a" stroke-width="2"/>
+ ${dots}
+ <text x="${P.l}" y="24" font-size="14" fill="#8a8a86">字/秒</text>
+ <text x="${W-P.r}" y="${H-8}" text-anchor="end" font-size="14" fill="#8a8a86">记忆长度（字）</text>
+ </svg>`+rows.slice().reverse().map(e=>`<div class="metric"><div class="m-head"><span class="m-name">${e.time}</span><span class="m-val">${e.speed} 字/秒 · 记忆 ${e.num_ctx} 字</span></div></div>`).join('');
 }
 addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();if(location.hash==='#/history')loadHistory();});route();
 let machineLoaded=false;
