@@ -211,7 +211,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <select id="chat-model" style="border:0;padding:8px 4px;font-size:13px">
 <option value="deepseek-v4.1-flash-1017">DeepSeek Flash</option>
 </select>
-<select id="chat-effort" style="border:0;padding:8px 4px;font-size:13px">
+<select id="route-mode" style="border:0;padding:8px 4px;font-size:13px"><option value="auto">本地优先</option><option value="cloud">只用云端</option><option value="privacy">隐私模式</option></select><select id="chat-effort" style="border:0;padding:8px 4px;font-size:13px">
 <option value="low">快速</option><option value="medium" selected>均衡</option><option value="high">深入</option>
 </select>
 <button id="chat-send" class="cta">发送</button>
@@ -542,7 +542,7 @@ async function sendChat(){
  chatHistory.push({role:'user',content:text});
  try{
   const r=await fetch('api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({messages:chatHistory,model:$('chat-model').value,effort:$('chat-effort').value})});
+   body:JSON.stringify({messages:chatHistory,model:$('chat-model').value,effort:$('chat-effort').value,route:$('route-mode').value})});
   const d=await r.json();
   $('chat-wait').remove();
   const reply=d.content||d.error||'—';
