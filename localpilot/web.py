@@ -448,7 +448,8 @@ async function loadHistory(){
  <text x="${W-P.r}" y="${H-8}" text-anchor="end" font-size="14" fill="#8a8a86">上下文长度（字）</text>
  </svg>`+rows.slice().reverse().map(e=>`<div class="metric"><div class="m-head"><span class="m-name">${e.time}</span><span class="m-val">${e.speed} 字/秒 · 上下文 ${e.num_ctx} 字</span></div></div>`).join('');
 }
-addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();if(location.hash==='#/history')loadHistory();});route();
+function onRoute(){route();if(location.hash==='#/machine')loadMachine();if(location.hash==='#/history')loadHistory();}
+addEventListener('hashchange',onRoute);onRoute();
 let machineLoaded=false;
 async function loadMachine(force){
  if(machineLoaded&&!force)return;machineLoaded=true;
