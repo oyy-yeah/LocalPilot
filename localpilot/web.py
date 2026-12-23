@@ -443,6 +443,8 @@ async function loadHistory(){
  for(let i=0;i<=4;i++){const v=y1/4*i;g+=`<line x1="${P.l}" y1="${Y(v)}" x2="${W-P.r}" y2="${Y(v)}" stroke="#dcdcd8"/><text x="${P.l-10}" y="${Y(v)+4}" text-anchor="end" font-size="13" fill="#8a8a86">${v.toFixed(0)}</text>`;}
  [4096,8192,16384,32768,40960].forEach(c=>{if(Math.log2(c)>=x0&&Math.log2(c)<=x1)g+=`<text x="${X(Math.log2(c))}" y="${H-P.b+26}" text-anchor="middle" font-size="13" fill="#8a8a86">${c}</text>`;});
  const sorted=[...rows].sort((a,b)=>a.num_ctx-b.num_ctx);
+ const scatterRows=rows.filter(e=>e.vram_mib);
+ const scatter=scatterRows.length?`<p class="mut">显存占用 vs 速度</p><svg viewBox="0 0 1100 360" style="width:100%;height:auto;display:block">${scatterRows.map(e=>{const cx=70+e.vram_mib/9000*1000,cy=300-e.speed/60*260;return `<circle cx="${cx}" cy="${cy}" r="6" fill="#2b4bff"><title>${e.vram_mib} MiB · ${e.speed} 字/秒</title></circle>`;}).join('')}<text x="70" y="345" font-size="13" fill="#8a8a86">显存 MiB</text></svg>`:'';
  const line=sorted.map(e=>`${X(Math.log2(e.num_ctx))},${Y(e.speed)}`).join(' ');
  const best=rows.reduce((a,b)=>a.speed>b.speed?a:b);
  const latest=rows[rows.length-1];
@@ -464,7 +466,7 @@ async function loadHistory(){
  ${dots}
  <text x="${P.l}" y="24" font-size="14" fill="#8a8a86">字/秒</text>
  <text x="${W-P.r}" y="${H-8}" text-anchor="end" font-size="14" fill="#8a8a86">上下文长度（字）</text>
- </svg>`+rows.slice().reverse().map(e=>`<div class="metric"><div class="m-head"><span class="m-name">${e.time}</span><span class="m-val">${e.speed} 字/秒 · 上下文 ${e.num_ctx} 字</span></div></div>`).join('');
+ </svg>${scatter}`+rows.slice().reverse().map(e=>`<div class="metric"><div class="m-head"><span class="m-name">${e.time}</span><span class="m-val">${e.speed} 字/秒 · 上下文 ${e.num_ctx} 字</span></div></div>`).join('');
 }
 function onRoute(){route();if(location.hash==='#/machine')loadMachine();if(location.hash==='#/history')loadHistory();}
 addEventListener('hashchange',onRoute);onRoute();
@@ -841,6 +843,27 @@ class Handler(BaseHTTPRequestHandler):
                     self._send_json({"error": "缺少 model 参数"}, 400)
                 else:
                     self._send_json(_bench(model, num_ctx))
+            elif parsed.path == "/api/library":
+                self._send_json({"note": "实时筛选在本地运行，演示站为精选清单",
+                                 "models": []})
+            elif parsed.path == "/api/gguf":
+                if DEMO:
+                    self._send_json({"files": [{"name": "Qwen3-8B-Q4_K_M.gguf",
+                        "arch": "qwen3", "layers": 36, "kv_kib_per_token": 144,
+                        "recommend_ctx": 8192}], "demo": True})
+                else:
+                    from . import backends as backends_mod
+                    from . import gguf as gguf_mod
+                    out = []
+                    for f in backends_mod.find_gguf_files(20):
+                        try:
+                            info = gguf_mod.parse_gguf(f)
+                            d = info.to_dict(); d["name"] = f.name
+                            out.append(d)
+                        except Exception:
+                            continue
+                    self._send_json({"files": out,
+                                     "backends": backends_mod.detect_backends()})
             elif parsed.path == "/api/history":
                 if DEMO:
                     self._send_json({"entries": [
