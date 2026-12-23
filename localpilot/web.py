@@ -199,7 +199,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 </section></div>
 <div class="view" id="view-machine" hidden><section>
 <div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
-<div id="machine-body"><p class="mut"><span class="spin"></span>读取中…大概 2 分钟</p></div>
+<div id="gguf-body"></div><div id="machine-body"><p class="mut"><span class="spin"></span>读取中…大概 2 分钟</p></div>
 </section></div>
 <div class="view" id="view-assistant" hidden><section>
 <div class="sec-head"><span class="no">/ 05</span><h2>助手</h2></div>
