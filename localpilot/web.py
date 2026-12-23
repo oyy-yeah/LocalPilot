@@ -164,24 +164,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
  <div class="cell"><span class="tag">Models · 本地模型</span><span class="idx">03</span><div id="models"></div></div>
  <div class="cell"><span class="tag">Backends · 推理后端</span><span class="idx">04</span><div id="backends"></div></div>
 </div>
-<div class="sea reveal">
-<svg class="waves" viewBox="0 0 540 120" fill="none" stroke="#7fb2e5" stroke-width="1.5" aria-hidden="true">
-<path d="M0 30 Q 67 5 135 30 T 270 30 T 405 30 T 540 30"/>
-<path d="M0 62 Q 67 37 135 62 T 270 62 T 405 62 T 540 62" opacity=".6"/>
-<path d="M0 94 Q 67 69 135 94 T 270 94 T 405 94 T 540 94" opacity=".35"/></svg>
-<span class="tag">实测 · RTX 4060 Laptop · 8GB</span>
-<h2>升一档，慢了四成</h2>
-<p class="lead">同一台电脑，同一道题，上下文 8192。Q5 的权重更重，重到溢出显存——多出来的精度，先被等待吃掉。</p>
-<div class="sea-bars">
-<div class="sea-row"><div class="sea-name">Q4_K_M<small>5.58 GiB · 全部在显卡</small></div>
-<div class="sea-track"><div class="sea-fill" style="--w:100%"></div></div>
-<div class="sea-num">46.42 <small>字/秒</small></div></div>
-<div class="sea-row dim"><div class="sea-name">Q5_K_M<small>5.81 GiB · 14% 被挤到 CPU</small></div>
-<div class="sea-track"><div class="sea-fill" style="--w:58.5%"></div></div>
-<div class="sea-num">27.16 <small>字/秒</small></div></div>
-</div>
-<a class="more" href="#/quant">去量化对比</a>
-</div><section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>安静地，做完这些事</h2></div>
+<section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>安静地，做完这些事</h2></div>
 <div class="feat-grid" id="feat-grid-home"></div></section></div>
 <div class="view" id="view-bench" hidden><section>
 <div class="sec-head"><span class="no">/ 01</span><h2>量一量，它跑多快</h2></div>

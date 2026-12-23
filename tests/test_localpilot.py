@@ -183,3 +183,56 @@ class ApiFieldContractTest(unittest.TestCase):
         self.assertEqual(row["vram_mib"], 7291)
         self.assertEqual(row["weights_gib"], 4.68)
         self.assertEqual(row["gpu"], 100)
+
+
+class CloudEmptyContentTest(unittest.TestCase):
+    """2026-12-23 实测：--explain 返回空正文且不报错，不能再静默。"""
+
+    def _run_chat(self, responses):
+        import io
+        import json
+        import os
+        from unittest import mock
+
+        from localpilot import cloud
+
+        payloads = []
+
+        def fake_urlopen(req, timeout=None):
+            payloads.append(json.loads(req.data.decode("utf-8")))
+            body = json.dumps(responses.pop(0)).encode("utf-8")
+            return io.BytesIO(body)
+
+        with mock.patch.dict(os.environ, {"OPENCSG_API_KEY": "test-key"}), \
+                mock.patch.object(cloud.urllib.request, "urlopen", fake_urlopen), \
+                mock.patch.object(cloud, "_log"):
+            try:
+                return cloud.chat("解释量化取舍"), payloads
+            except cloud.CloudError as exc:
+                return exc, payloads
+
+    def test_empty_content_retries_with_bigger_budget(self):
+        result, payloads = self._run_chat([
+            {"choices": [{"finish_reason": "length",
+                          "message": {"content": "",
+                                      "reasoning_content": "思考中"}}],
+             "usage": {"completion_tokens": 800}},
+            {"choices": [{"finish_reason": "stop",
+                          "message": {"content": "Q4 更适合 8GB 显卡。"}}],
+             "usage": {"completion_tokens": 20}},
+        ])
+        self.assertEqual(result["content"], "Q4 更适合 8GB 显卡。")
+        self.assertEqual([p["max_tokens"] for p in payloads], [800, 2400])
+
+    def test_still_empty_raises_instead_of_silent_blank(self):
+        from localpilot import cloud
+
+        result, payloads = self._run_chat([
+            {"choices": [{"finish_reason": "length",
+                          "message": {"content": ""}}]},
+            {"choices": [{"finish_reason": "length",
+                          "message": {"content": "  "}}]},
+        ])
+        self.assertIsInstance(result, cloud.CloudError)
+        self.assertIn("空正文", str(result))
+        self.assertEqual(len(payloads), 2)

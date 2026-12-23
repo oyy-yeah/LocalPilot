@@ -550,7 +550,7 @@ def cmd_quant_compare(args) -> int:
                                f"卸载 {round((r['cpu_offload_ratio'] or 0) * 100)}%"
                                for r in rows)
                    + "。请解释量化等级取舍：质量、速度、显存三者如何权衡，"
-                     "给消费级显卡用户的选择建议。")
+                     "给消费级显卡用户的选择建议（不超过250字，直接给结论）。")
         try:
             explanation = cloud.chat(summary)
             print("\n云端解释（OpenCSG 平台模型）：\n" + explanation["content"])

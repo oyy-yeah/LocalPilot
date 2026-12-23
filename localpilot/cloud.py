@@ -39,8 +39,14 @@ def _log(record: dict) -> None:
         pass  # 日志失败不影响主流程
 
 
-def chat(prompt: str, model: str | None = None, timeout: float = 120) -> dict:
-    """调用平台模型，返回 {model, content, usage, latency_seconds}。"""
+def chat(prompt: str, model: str | None = None, timeout: float = 120,
+         max_tokens: int = 800) -> dict:
+    """调用平台模型，返回 {model, content, usage, latency_seconds}。
+
+    推理型模型可能把 max_tokens 全花在 reasoning_content 上，content
+    为空却不报错（2026-12-23 quant-compare --explain 实测）。空正文时
+    放大额度、要求直接作答重试一次；仍为空则明确报错，不再静默返回 ""。
+    """
     api_key = os.environ.get("OPENCSG_API_KEY")
     if not api_key:
         raise CloudError(
@@ -48,21 +54,6 @@ def chat(prompt: str, model: str | None = None, timeout: float = 120) -> dict:
             "然后在 PowerShell 中执行 $env:OPENCSG_API_KEY=\"gw-sk-...\" 后再运行。"
         )
     model = model or DEFAULT_MODEL
-    payload = {
-        "model": model,
-        "messages": [{"role": "user", "content": prompt}],
-        "stream": False,
-        "max_tokens": 800,
-    }
-    req = urllib.request.Request(
-        BASE_URL.rstrip("/") + "/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
-        method="POST",
-    )
     started = time.time()
     record = {
         "time": datetime.now(timezone.utc).isoformat(),
@@ -71,39 +62,75 @@ def chat(prompt: str, model: str | None = None, timeout: float = 120) -> dict:
         "prompt_chars": len(prompt),
         "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16],
     }
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        record.update(success=False, error=f"HTTP {exc.code}")
-        _log(record)
-        if exc.code == 402:
-            raise CloudError(
-                "OpenCSG 调用失败：HTTP 402，账户余额或 Token 券不足。"
-                "请完成实名认证并提交赛事报名领取 Token 券，或在平台查看余额与券状态，不要直接充值。"
-            ) from exc
-        raise CloudError(f"OpenCSG 调用失败：HTTP {exc.code}，请检查密钥与模型名。") from exc
-    except urllib.error.URLError as exc:
-        record.update(success=False, error=str(exc))
-        _log(record)
-        raise CloudError(f"OpenCSG 调用失败：{exc}") from exc
+    attempts = [
+        (prompt, max_tokens),
+        (prompt + "\n直接给出最终回答，不要输出思考过程，控制在250字以内。",
+         max_tokens * 3),
+    ]
+    finish_reason = None
+    usage: dict = {}
+    for attempt, (text, limit) in enumerate(attempts, start=1):
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": text}],
+            "stream": False,
+            "max_tokens": limit,
+        }
+        req = urllib.request.Request(
+            BASE_URL.rstrip("/") + "/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            record.update(success=False, attempts=attempt, error=f"HTTP {exc.code}")
+            _log(record)
+            if exc.code == 402:
+                raise CloudError(
+                    "OpenCSG 调用失败：HTTP 402，账户余额或 Token 券不足。"
+                    "请完成实名认证并提交赛事报名领取 Token 券，或在平台查看余额与券状态，不要直接充值。"
+                ) from exc
+            raise CloudError(f"OpenCSG 调用失败：HTTP {exc.code}，请检查密钥与模型名。") from exc
+        except urllib.error.URLError as exc:
+            record.update(success=False, attempts=attempt, error=str(exc))
+            _log(record)
+            raise CloudError(f"OpenCSG 调用失败：{exc}") from exc
 
-    latency = round(time.time() - started, 2)
-    content = ""
-    choices = raw.get("choices") or []
-    if choices:
-        content = (choices[0].get("message") or {}).get("content") or ""
-    usage = raw.get("usage") or {}
-    record.update(
-        success=True,
-        latency_seconds=latency,
-        prompt_tokens=usage.get("prompt_tokens"),
-        completion_tokens=usage.get("completion_tokens"),
-        total_tokens=usage.get("total_tokens"),
-    )
+        choices = raw.get("choices") or []
+        choice = choices[0] if choices else {}
+        finish_reason = choice.get("finish_reason")
+        content = ((choice.get("message") or {}).get("content") or "").strip()
+        usage = raw.get("usage") or {}
+        if content:
+            latency = round(time.time() - started, 2)
+            record.update(
+                success=True,
+                attempts=attempt,
+                finish_reason=finish_reason,
+                content_chars=len(content),
+                latency_seconds=latency,
+                prompt_tokens=usage.get("prompt_tokens"),
+                completion_tokens=usage.get("completion_tokens"),
+                total_tokens=usage.get("total_tokens"),
+            )
+            _log(record)
+            return {"model": model, "content": content, "usage": usage,
+                    "latency_seconds": latency}
+
+    record.update(success=False, attempts=len(attempts),
+                  finish_reason=finish_reason, content_chars=0,
+                  error="empty content")
     _log(record)
-    return {"model": model, "content": content, "usage": usage, "latency_seconds": latency}
-
+    raise CloudError(
+        "OpenCSG 返回了空正文（finish_reason="
+        f"{finish_reason}），重试一次仍为空。本地结果不受影响，可稍后再试 --explain。"
+    )
 
 def explain_diagnosis(diagnosis: dict, bench: dict | None = None) -> dict:
     """把本地诊断结果交给平台模型，生成通俗解释与优化建议。"""
