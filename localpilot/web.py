@@ -435,10 +435,18 @@ async function loadHistory(){
  const sorted=[...rows].sort((a,b)=>a.num_ctx-b.num_ctx);
  const line=sorted.map(e=>`${X(Math.log2(e.num_ctx))},${Y(e.speed)}`).join(' ');
  const best=rows.reduce((a,b)=>a.speed>b.speed?a:b);
+ const latest=rows[rows.length-1];
+ const drop=best.speed?((best.speed-latest.speed)/best.speed*100):0;
+ const driftLine=latest===best
+  ?`<p class="mut" id="drift-line">最近一次就是最快的一次，配置稳定</p>`
+  :drop>10
+   ?`<p id="drift-line" style="color:#c33">最近 ${latest.speed} 字/秒，比最好成绩慢了 ${drop.toFixed(0)}%。可能漂移了，去显存去向页重新量一量</p>`
+   :`<p class="mut" id="drift-line">最近 ${latest.speed} 字/秒，离最好成绩差 ${drop.toFixed(0)}%，还在正常范围</p>`;
  const dots=rows.map(e=>{const cx=X(Math.log2(e.num_ctx)),cy=Y(e.speed);const isBest=e===best;
   return `<circle cx="${cx}" cy="${cy}" r="${isBest?7:5}" fill="${isBest?'#2b4bff':'#0a0a0a'}"><title>${e.time} · ${e.speed} 字/秒 · 上下文 ${e.num_ctx} 字</title></circle>
   <text x="${cx+12}" y="${cy-10}" font-size="14" font-weight="${isBest?'700':'400'}" fill="${isBest?'#2b4bff':'#0a0a0a'}">${e.speed}</text>`;}).join('');
  $('history-body').innerHTML=`
+ ${driftLine}
  <p class="mut" style="margin-bottom:8px">速度（字/秒）随上下文长度变化 · 蓝点是最快的一次 · 悬停看时间</p>
  <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
  ${g}
