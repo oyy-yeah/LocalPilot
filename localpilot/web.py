@@ -177,7 +177,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 </div>
 <div id="result" class="mut">选一个模型，选一段上下文。先让它用默认的方式跑，再换推荐值——差距自己会说话。</div>
 <h3 style="font-size:26px;margin:72px 0 6px">运行之前</h3>
-<div class="row"><label class="mut">记忆 <select id="predict-ctx"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option><option>40960</option></select></label>
+<div class="row"><label class="mut">上下文 <select id="predict-ctx"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option><option>40960</option></select></label>
 <button id="predict-run">预判</button><span id="predict-result" class="mut"></span></div>
 </section></div><div class="view" id="view-sweep" hidden><section>
 <div class="sec-head"><span class="no">/ 02</span><h2>五档之间，找平衡</h2></div>
@@ -387,7 +387,7 @@ $('quant-run').onclick=async()=>{
  const max=Math.max(...d.rows.map(r=>r.speed));
  $('quant-result').innerHTML=d.rows.map((r,i)=>`
   <div class="metric" style="padding:36px 0">
-   <div class="m-head"><span style="font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.03em">${r.model}</span><span class="m-val">显卡 ${r.gpu}% · 记忆 8192 字</span></div>
+   <div class="m-head"><span style="font-size:clamp(28px,3.4vw,44px);font-weight:600;letter-spacing:-.03em">${r.model}</span><span class="m-val">显卡 ${r.gpu}% · 上下文 8192 字</span></div>
    <div class="result-num" style="font-size:clamp(56px,8vw,110px);margin:14px 0">${r.speed}<small> 字/秒</small></div>
    <div class="m-track" style="height:14px"><div class="m-fill" style="width:0" data-w="${r.speed/max*100}"></div></div>
    <div class="m-head" style="margin-top:14px"><span class="m-val">显存 ${r.vram_mib??'—'} / ${d.vram_total_mib??'—'} MiB</span><span class="m-val">权重 ${r.weights_gib} GiB</span></div>
@@ -408,7 +408,7 @@ async function loadProfiles(rec){
  const d=await (await fetch('api/profiles?'+new URLSearchParams({model:$('model').value,recommended_ctx:rec}))).json();
  if(!d.profiles){el.innerHTML='<p class="mut">暂时读不到</p>';return}
  el.innerHTML='<p style="font-size:17px;font-weight:600;margin:28px 0 4px">三档配置</p><p class="mut">点一档，立刻切换</p>'
-  +Object.entries(d.profiles).map(([name,cfg])=>`<div class="metric"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">记忆 ${cfg.num_ctx} 字</span></div><div class="row" style="margin-top:10px"><button class="profile-apply" data-name="${name}" data-ctx="${cfg.num_ctx}">切换到这一档</button><span class="mut" id="profile-state-${name}"></span></div></div>`).join('');
+  +Object.entries(d.profiles).map(([name,cfg])=>`<div class="metric"><div class="m-head"><span class="m-name">${name}</span><span class="m-val">上下文 ${cfg.num_ctx} 字</span></div><div class="row" style="margin-top:10px"><button class="profile-apply" data-name="${name}" data-ctx="${cfg.num_ctx}">切换到这一档</button><span class="mut" id="profile-state-${name}"></span></div></div>`).join('');
  el.querySelectorAll('.profile-apply').forEach(btn=>btn.onclick=async()=>{
   btn.disabled=true;btn.innerHTML='<span class="spin"></span>切换中…';
   const r=await fetch('api/apply-profile',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -436,17 +436,17 @@ async function loadHistory(){
  const line=sorted.map(e=>`${X(Math.log2(e.num_ctx))},${Y(e.speed)}`).join(' ');
  const best=rows.reduce((a,b)=>a.speed>b.speed?a:b);
  const dots=rows.map(e=>{const cx=X(Math.log2(e.num_ctx)),cy=Y(e.speed);const isBest=e===best;
-  return `<circle cx="${cx}" cy="${cy}" r="${isBest?7:5}" fill="${isBest?'#2b4bff':'#0a0a0a'}"><title>${e.time} · ${e.speed} 字/秒 · 记忆 ${e.num_ctx} 字</title></circle>
+  return `<circle cx="${cx}" cy="${cy}" r="${isBest?7:5}" fill="${isBest?'#2b4bff':'#0a0a0a'}"><title>${e.time} · ${e.speed} 字/秒 · 上下文 ${e.num_ctx} 字</title></circle>
   <text x="${cx+12}" y="${cy-10}" font-size="14" font-weight="${isBest?'700':'400'}" fill="${isBest?'#2b4bff':'#0a0a0a'}">${e.speed}</text>`;}).join('');
  $('history-body').innerHTML=`
- <p class="mut" style="margin-bottom:8px">速度（字/秒）随记忆长度变化 · 蓝点是最快的一次 · 悬停看时间</p>
+ <p class="mut" style="margin-bottom:8px">速度（字/秒）随上下文长度变化 · 蓝点是最快的一次 · 悬停看时间</p>
  <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
  ${g}
  <polyline points="${line}" fill="none" stroke="#0a0a0a" stroke-width="2"/>
  ${dots}
  <text x="${P.l}" y="24" font-size="14" fill="#8a8a86">字/秒</text>
- <text x="${W-P.r}" y="${H-8}" text-anchor="end" font-size="14" fill="#8a8a86">记忆长度（字）</text>
- </svg>`+rows.slice().reverse().map(e=>`<div class="metric"><div class="m-head"><span class="m-name">${e.time}</span><span class="m-val">${e.speed} 字/秒 · 记忆 ${e.num_ctx} 字</span></div></div>`).join('');
+ <text x="${W-P.r}" y="${H-8}" text-anchor="end" font-size="14" fill="#8a8a86">上下文长度（字）</text>
+ </svg>`+rows.slice().reverse().map(e=>`<div class="metric"><div class="m-head"><span class="m-name">${e.time}</span><span class="m-val">${e.speed} 字/秒 · 上下文 ${e.num_ctx} 字</span></div></div>`).join('');
 }
 addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();if(location.hash==='#/history')loadHistory();});route();
 let machineLoaded=false;
@@ -482,7 +482,7 @@ async function loadMachine(force){
   const sw=await (await fetch('api/sweep?'+new URLSearchParams({model}))).json();
   if(sw.sweep){const max=Math.max(...sw.sweep.map(r=>r.eval_tokens_per_sec));
    html+=`<h3 style="font-size:26px;margin:64px 0 6px">五档速度</h3>`
-    +sw.sweep.map(r=>bar('记忆 '+r.num_ctx+' 字',r.eval_tokens_per_sec.toFixed(2)+' 字/秒 · 卸载 '+Math.round((r.cpu_offload_ratio||0)*100)+'%',r.eval_tokens_per_sec/max*100,r.num_ctx===sw.best.num_ctx?'ledger-est':'')).join('');}
+    +sw.sweep.map(r=>bar('上下文 '+r.num_ctx+' 字',r.eval_tokens_per_sec.toFixed(2)+' 字/秒 · 卸载 '+Math.round((r.cpu_offload_ratio||0)*100)+'%',r.eval_tokens_per_sec/max*100,r.num_ctx===sw.best.num_ctx?'ledger-est':'')).join('');}
  }
  $('machine-body').innerHTML=html+`<div class="row"><button id="machine-refresh">重新扫描</button></div>`;
  const guardRow=document.createElement('div');
@@ -618,12 +618,12 @@ def _optimize(model: str, options: list, recommended_ctx) -> dict:
     """按用户勾选执行优化；未勾选的项目不动。"""
     done = []
     if DEMO:
-        labels = {"ctx": f"已把记忆长度调到 {recommended_ctx or 8192}，并固化为专属版本（演示）",
+        labels = {"ctx": f"已把上下文长度调到 {recommended_ctx or 8192}，并固化为专属版本（演示）",
                   "profiles": "已生成省显存 / 均衡 / 极限速度三档配置（演示）"}
         return {"done": [labels[o] for o in options if o in labels], "demo": True}
     if "ctx" in options and recommended_ctx:
         ollama_client.create_variant("localpilot-optimized", model, int(recommended_ctx))
-        done.append(f"已把记忆长度调到 {recommended_ctx}，固化为 localpilot-optimized")
+        done.append(f"已把上下文长度调到 {recommended_ctx}，固化为 localpilot-optimized")
     if "profiles" in options:
         from . import profile as profile_mod
         profile_mod.export_profile(profile_mod.config_profiles(model, int(recommended_ctx or 8192)))
@@ -959,11 +959,11 @@ class Handler(BaseHTTPRequestHandler):
                 ctx = int(payload.get("num_ctx") or 8192)
                 model = payload.get("model", "")
                 if DEMO:
-                    self._send_json({"done": f"已切换到「{name}」档（记忆 {ctx} 字）（演示）",
+                    self._send_json({"done": f"已切换到「{name}」档（上下文 {ctx} 字）（演示）",
                                      "demo": True})
                 else:
                     ollama_client.create_variant("localpilot-optimized", model, ctx)
-                    self._send_json({"done": f"已切换到「{name}」档，优化版模型 localpilot-optimized 已更新（记忆 {ctx} 字）"})
+                    self._send_json({"done": f"已切换到「{name}」档，优化版模型 localpilot-optimized 已更新（上下文 {ctx} 字）"})
             except Exception as exc:
                 self._send_json({"error": str(exc)}, 500)
             return
