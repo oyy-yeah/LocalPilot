@@ -150,7 +150,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/bench">显存去向</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a><a href="#/assistant">助手</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">显存去向</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a><a href="#/assistant">助手</a><a href="#/history">历史</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">Ollama · 显存去向 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
@@ -216,6 +216,10 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 </select>
 <button id="chat-send" class="cta">发送</button>
 </div>
+</section></div>
+<div class="view" id="view-history" hidden><section>
+<div class="sec-head"><span class="no">/ 06</span><h2>历史</h2></div>
+<div id="history-body"><p class="mut">读取中…</p></div>
 </section></div>
 <footer><div class="foot-word">LocalPilot</div><div class="foot-row"><span class="tag">LocalPilot — 本地模型的显存去向与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></div></footer>
 </div><script>
@@ -363,7 +367,7 @@ const featHTML=FEATURES.map((f,i)=>`<div class="feat"><div><span class="tag">${f
 $('feat-grid-home').innerHTML=featHTML;
 function route(){
  const h=location.hash.replace('#/','')||'home';
- const name=['home','bench','sweep','quant','machine','assistant'].includes(h)?h:'home';
+ const name=['home','bench','sweep','quant','machine','assistant','history'].includes(h)?h:'home';
  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+name);
  document.querySelectorAll('.nav-links a').forEach(a=>
   a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
@@ -414,7 +418,16 @@ async function loadProfiles(rec){
   $('profile-state-'+btn.dataset.name).textContent=d2.error||'当前档位';
  });
 }
-addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();});route();
+let historyLoaded=false;
+async function loadHistory(){
+ if(historyLoaded)return;historyLoaded=true;
+ const d=await (await fetch('api/history')).json();
+ const rows=(d.entries||[]).filter(e=>e.speed);
+ if(!rows.length){$('history-body').innerHTML='<p class="mut">还没有记录。跑一次压测，这里就有第一行了</p>';return;}
+ const max=Math.max(...rows.map(e=>e.speed));
+ $('history-body').innerHTML=rows.slice().reverse().map(e=>`<div class="metric"><div class="m-head"><span class="m-name">${e.time}</span><span class="m-val">${e.speed} 字/秒 · 记忆 ${e.num_ctx||'—'} 字</span></div><div class="m-track"><div class="m-fill" style="width:${e.speed/max*100}%"></div></div></div>`).join('');
+}
+addEventListener('hashchange',()=>{route();if(location.hash==='#/machine')loadMachine();if(location.hash==='#/history')loadHistory();});route();
 let machineLoaded=false;
 async function loadMachine(force){
  if(machineLoaded&&!force)return;machineLoaded=true;
@@ -788,6 +801,17 @@ class Handler(BaseHTTPRequestHandler):
                     self._send_json({"error": "缺少 model 参数"}, 400)
                 else:
                     self._send_json(_bench(model, num_ctx))
+            elif parsed.path == "/api/history":
+                if DEMO:
+                    self._send_json({"entries": [
+                        {"time": "2026-12-21 14:02", "kind": "bench", "speed": 12.38, "num_ctx": 40960},
+                        {"time": "2026-12-21 14:20", "kind": "bench", "speed": 40.89, "num_ctx": 8192},
+                        {"time": "2026-12-22 10:31", "kind": "bench", "speed": 26.41, "num_ctx": 8192},
+                        {"time": "2026-12-23 08:54", "kind": "quant", "speed": 46.42, "num_ctx": 8192},
+                    ], "demo": True})
+                else:
+                    from . import history as history_mod
+                    self._send_json({"entries": history_mod.load(50)})
             elif parsed.path == "/api/guard":
                 if DEMO:
                     self._send_json({"ok": False, "alerts": ["显存占用 90%，余量紧张"],
