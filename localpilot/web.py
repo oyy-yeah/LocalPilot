@@ -150,7 +150,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/bench">显存去向</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a><a href="#/assistant">助手</a><a href="#/history">历史</a><a href="#/start">第一次来</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">显存去向</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a><a href="#/assistant">助手</a><a href="#/history">历史</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">Ollama · 显存去向 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
@@ -220,16 +220,6 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div class="view" id="view-history" hidden><section>
 <div class="sec-head"><span class="no">/ 06</span><h2>历史</h2></div>
 <div id="history-body"><p class="mut">读取中…</p></div>
-</section></div>
-<div class="view" id="view-start" hidden><section>
-<div class="sec-head"><span class="no">/ 07</span><h2>第一次来</h2></div>
-<p class="mut">三步。不用懂原理。</p>
-<div class="metric"><div class="m-head"><span class="m-name">一 · 装 Ollama，拉一个模型</span></div>
-<p class="mut">去 ollama.com 下载安装，然后终端里跑 <code>ollama pull qwen3:8b</code>。大概 5GB，泡杯水等它。</p></div>
-<div class="metric"><div class="m-head"><span class="m-name">二 · 量一量</span></div>
-<p class="mut">去<a href="#/bench">显存去向</a>页点开始。它会告诉你跑多快，显存去哪了。</p></div>
-<div class="metric"><div class="m-head"><span class="m-name">三 · 慢就优化，报错就问</span></div>
-<p class="mut">慢了点「帮我优化」。看不懂的报错，粘贴到<a href="#/assistant">助手</a>页。</p></div>
 </section></div>
 <footer><div class="foot-word">LocalPilot</div><div class="foot-row"><span class="tag">LocalPilot — 本地模型的显存去向与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></div></footer>
 </div><script>
@@ -377,7 +367,7 @@ const featHTML=FEATURES.map((f,i)=>`<div class="feat"><div><span class="tag">${f
 $('feat-grid-home').innerHTML=featHTML;
 function route(){
  const h=location.hash.replace('#/','')||'home';
- const name=['home','bench','sweep','quant','machine','assistant','history','start'].includes(h)?h:'home';
+ const name=['home','bench','sweep','quant','machine','assistant','history'].includes(h)?h:'home';
  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+name);
  document.querySelectorAll('.nav-links a').forEach(a=>
   a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
