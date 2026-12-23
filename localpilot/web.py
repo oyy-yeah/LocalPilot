@@ -808,9 +808,11 @@ class Handler(BaseHTTPRequestHandler):
                 messages = payload.get("messages") or []
                 last = messages[-1]["content"] if messages else ""
                 from . import cloud as cloud_mod
-                prompt = ("你是 LocalPilot 助手，帮本地部署大模型的新手。"
-                          "用户粘贴的报错或问题如下，用简洁中文翻译成人话："
-                          "先说发生了什么，再给可执行的修复步骤，不超过250字。\n\n" + last)
+                prompt = ("你是 LocalPilot 助手，陪本地部署大模型的新手聊天。"
+                          "语气轻松自然，像朋友一样，先正常聊。"
+                          "如果用户粘贴了报错或日志，就切换到翻译模式："
+                          "用简洁中文说清发生了什么，再给可执行的修复步骤。"
+                          "选模型、调参数这类问题直接给建议。回答简洁，不超过250字。\n\n" + last)
                 effort = payload.get("effort", "medium")
                 if effort == "high":
                     prompt += "\n请深入分析，给出原理和备选方案。"
