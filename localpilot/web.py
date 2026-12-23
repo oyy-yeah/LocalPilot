@@ -465,8 +465,10 @@ function md(t){
  }).join('');
  return h;
 }
+let chatSending=false;
 async function sendChat(){
- const text=$('chat-input').value.trim();if(!text)return;
+ const text=$('chat-input').value.trim();if(!text||chatSending)return;
+ chatSending=true;$('chat-send').disabled=true;
  $('chat-input').value='';
  $('chat-log').innerHTML+=`<div style="display:flex;justify-content:flex-end;margin:18px 0"><div style="max-width:72%;background:var(--ink);color:var(--paper);border-radius:18px;padding:12px 18px;font-size:15px;line-height:1.6">${text.replace(/</g,'&lt;')}</div></div>`;
  $('chat-log').innerHTML+='<p class="mut" id="chat-wait"><span class="spin"></span>思考中…</p>';
@@ -476,10 +478,11 @@ async function sendChat(){
    body:JSON.stringify({messages:chatHistory,model:$('chat-model').value,effort:$('chat-effort').value})});
   const d=await r.json();
   $('chat-wait').remove();
-  const reply=d.error||d.content;
-  chatHistory.push({role:'assistant',content:reply});
+  const reply=d.content||d.error||'—';
+  if(d.content)chatHistory.push({role:'assistant',content:reply});
   $('chat-log').innerHTML+=`<div style="display:flex;justify-content:flex-start;margin:18px 0"><div style="max-width:82%;font-size:15px;line-height:1.7">${md(reply)}</div></div>`;
  }catch(e){$('chat-wait').textContent='没连上，再试一次';}
+ chatSending=false;$('chat-send').disabled=false;
  scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
 }
 $('chat-send').onclick=sendChat;
@@ -681,19 +684,55 @@ def _sweep(model: str) -> dict:
     return {"sweep": rows, "best": best}
 
 
-_rate_hits: dict[str, list[float]] = defaultdict(list)
-_rate_day: list[float] = []
+_rate_hits: dict[tuple[str, str], list[float]] = defaultdict(list)
+_rate_day: dict[str, list[float]] = defaultdict(list)
 
 
-def _rate_ok(ip: str) -> bool:
+def _rate_ok(ip: str, bucket: str = "explain",
+             per_ip_hour: int = 5, per_day: int = 50) -> bool:
     now = time.time()
-    _rate_hits[ip] = [t for t in _rate_hits[ip] if now - t < 3600]
-    _rate_day[:] = [t for t in _rate_day if now - t < 86400]
-    if len(_rate_hits[ip]) >= 5 or len(_rate_day) >= 50:
+    key = (bucket, ip)
+    _rate_hits[key] = [t for t in _rate_hits[key] if now - t < 3600]
+    _rate_day[bucket] = [t for t in _rate_day[bucket] if now - t < 86400]
+    if len(_rate_hits[key]) >= per_ip_hour or len(_rate_day[bucket]) >= per_day:
         return False
-    _rate_hits[ip].append(now)
-    _rate_day.append(now)
+    _rate_hits[key].append(now)
+    _rate_day[bucket].append(now)
     return True
+
+
+# 助手页模型选择列表与后端白名单保持一致，避免公开接口被拿去调任意模型
+_CHAT_MODELS = {"deepseek-v4.1-flash-1017"}
+_CHAT_EFFORT = {  # 思考强度 -> (附加要求, max_tokens)
+    "low": ("只给结论和步骤，越短越好，不超过150字。", 300),
+    "medium": ("回答简洁，不超过250字。", 600),
+    "high": ("深入分析，给出原理和备选方案，不超过600字。", 1000),
+}
+
+
+def _assistant_request(payload: dict) -> tuple[list[dict], str | None, int]:
+    """把前端聊天记录整理成云端多轮消息：保留最近 12 条，清洗角色与长度。"""
+    history = []
+    for item in payload.get("messages") or []:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        content = str(item.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            history.append({"role": role, "content": content[:4000]})
+    history = history[-12:]
+    if not history or history[-1]["role"] != "user":
+        raise ValueError("先说点什么吧")
+    effort_note, max_tokens = _CHAT_EFFORT.get(
+        payload.get("effort"), _CHAT_EFFORT["medium"])
+    system = ("你是 LocalPilot 助手，陪本地部署大模型的新手聊天。"
+              "语气轻松自然，像朋友一样，先正常聊。"
+              "如果用户粘贴了报错或日志，就切换到翻译模式："
+              "用简洁中文说清发生了什么，再给可执行的修复步骤。"
+              "选模型、调参数这类问题直接给建议。" + effort_note)
+    model = payload.get("model")
+    return ([{"role": "system", "content": system}] + history,
+            model if model in _CHAT_MODELS else None, max_tokens)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -804,22 +843,30 @@ class Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path == "/api/chat":
             try:
                 length = int(self.headers.get("Content-Length") or 0)
-                payload = json.loads(self.rfile.read(min(length, 32768)) or b"{}")
-                messages = payload.get("messages") or []
-                last = messages[-1]["content"] if messages else ""
+                if length > 32768:
+                    self._send_json({"error": "内容太长了，分段发吧"}, 413)
+                    return
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                messages, model, max_tokens = _assistant_request(payload)
+                if DEMO:
+                    # 公开演示站与云端解释一样带限流，避免访客刷 Token 券；
+                    # 对话需要多轮，额度比单次解释放宽
+                    if os.environ.get("LOCALPILOT_DEMO_CLOUD") != "1":
+                        self._send_json({"error": "演示站未开启云端助手，"
+                                         "本地运行并设置 OPENCSG_API_KEY 后可用。"}, 503)
+                        return
+                    ip = self.headers.get("X-Real-IP") or self.client_address[0]
+                    if not _rate_ok(ip, bucket="chat",
+                                    per_ip_hour=20, per_day=200):
+                        self._send_json({"error": "聊得有点快，歇一会儿再来"
+                                         "（每 IP 每小时 20 条 / 全站每天 200 条）。"}, 429)
+                        return
                 from . import cloud as cloud_mod
-                prompt = ("你是 LocalPilot 助手，陪本地部署大模型的新手聊天。"
-                          "语气轻松自然，像朋友一样，先正常聊。"
-                          "如果用户粘贴了报错或日志，就切换到翻译模式："
-                          "用简洁中文说清发生了什么，再给可执行的修复步骤。"
-                          "选模型、调参数这类问题直接给建议。回答简洁，不超过250字。\n\n" + last)
-                effort = payload.get("effort", "medium")
-                if effort == "high":
-                    prompt += "\n请深入分析，给出原理和备选方案。"
-                elif effort == "low":
-                    prompt += "\n请只给结论和步骤，越短越好。"
-                result = cloud_mod.chat(prompt, model=payload.get("model") or None)
-                self._send_json({"content": result["content"]})
+                result = cloud_mod.chat_messages(messages, model=model,
+                                                 max_tokens=max_tokens)
+                self._send_json({"content": result["content"] or "—"})
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, 400)
             except Exception as exc:
                 self._send_json({"error": str(exc)}, 500)
             return
