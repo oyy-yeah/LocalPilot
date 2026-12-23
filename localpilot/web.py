@@ -150,7 +150,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/bench">显存去向</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a><a href="#/assistant">助手</a><a href="#/history">历史</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/machine">本机数据</a><a href="#/bench">显存去向</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/assistant">助手</a><a href="#/history">历史</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">Ollama · 显存去向 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
