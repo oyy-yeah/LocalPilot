@@ -207,7 +207,13 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <p class="mut">把报错粘贴过来，我翻译成人话</p>
 </div>
 <div class="row" style="border:1px solid var(--ink);border-radius:999px;padding:6px 6px 6px 24px">
-<input id="chat-input" placeholder="消息" style="flex:1;border:0;background:transparent;font-size:16px;outline:none;color:var(--ink)">
+<input id="chat-input" placeholder="消息" style="flex:1;border:0;background:transparent;font-size:15px;outline:none;color:var(--ink)">
+<select id="chat-model" style="border:0;padding:8px 4px;font-size:13px">
+<option value="deepseek-v4.1-flash-1017">DeepSeek Flash</option>
+</select>
+<select id="chat-effort" style="border:0;padding:8px 4px;font-size:13px">
+<option value="low">快速</option><option value="medium" selected>均衡</option><option value="high">深入</option>
+</select>
 <button id="chat-send" class="cta">发送</button>
 </div>
 </section></div>
@@ -462,17 +468,17 @@ function md(t){
 async function sendChat(){
  const text=$('chat-input').value.trim();if(!text)return;
  $('chat-input').value='';
- $('chat-log').innerHTML+=`<div class="metric"><p style="font-size:17px">${text.replace(/</g,'&lt;')}</p></div>`;
+ $('chat-log').innerHTML+=`<div style="display:flex;justify-content:flex-end;margin:18px 0"><div style="max-width:72%;background:var(--ink);color:var(--paper);border-radius:18px;padding:12px 18px;font-size:15px;line-height:1.6">${text.replace(/</g,'&lt;')}</div></div>`;
  $('chat-log').innerHTML+='<p class="mut" id="chat-wait"><span class="spin"></span>思考中…</p>';
  chatHistory.push({role:'user',content:text});
  try{
   const r=await fetch('api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({messages:chatHistory})});
+   body:JSON.stringify({messages:chatHistory,model:$('chat-model').value,effort:$('chat-effort').value})});
   const d=await r.json();
   $('chat-wait').remove();
   const reply=d.error||d.content;
   chatHistory.push({role:'assistant',content:reply});
-  $('chat-log').innerHTML+=`<div class="metric"><div style="font-size:17px;line-height:1.75">${md(reply)}</div></div>`;
+  $('chat-log').innerHTML+=`<div style="display:flex;justify-content:flex-start;margin:18px 0"><div style="max-width:82%;font-size:15px;line-height:1.7">${md(reply)}</div></div>`;
  }catch(e){$('chat-wait').textContent='没连上，再试一次';}
  scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
 }
@@ -805,7 +811,12 @@ class Handler(BaseHTTPRequestHandler):
                 prompt = ("你是 LocalPilot 助手，帮本地部署大模型的新手。"
                           "用户粘贴的报错或问题如下，用简洁中文翻译成人话："
                           "先说发生了什么，再给可执行的修复步骤，不超过250字。\n\n" + last)
-                result = cloud_mod.chat(prompt)
+                effort = payload.get("effort", "medium")
+                if effort == "high":
+                    prompt += "\n请深入分析，给出原理和备选方案。"
+                elif effort == "low":
+                    prompt += "\n请只给结论和步骤，越短越好。"
+                result = cloud_mod.chat(prompt, model=payload.get("model") or None)
                 self._send_json({"content": result["content"]})
             except Exception as exc:
                 self._send_json({"error": str(exc)}, 500)
