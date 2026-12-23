@@ -150,7 +150,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div id="progress"></div>
 <div class="wrap">
 <nav><div class="logo"><a href="#/" style="color:inherit;text-decoration:none">LocalPilot®</a></div>
-<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a></div></nav>
+<div class="nav-links"><a href="#/">首页</a><a href="#/bench">账本诊断</a><a href="#/sweep">多档扫描</a><a href="#/quant">量化对比</a><a href="#/machine">本机数据</a><a href="#/assistant">助手</a></div></nav>
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">Ollama · 显存账本 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
@@ -200,6 +200,16 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div class="view" id="view-machine" hidden><section>
 <div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
 <div id="machine-body"><p class="mut"><span class="spin"></span>读取中…大概 2 分钟</p></div>
+</section></div>
+<div class="view" id="view-assistant" hidden><section>
+<div class="sec-head"><span class="no">/ 05</span><h2>助手</h2></div>
+<div id="chat-log" style="min-height:46vh;padding:36px 0">
+<p class="mut">把报错粘贴过来，我翻译成人话</p>
+</div>
+<div class="row" style="border:1px solid var(--ink);border-radius:999px;padding:6px 6px 6px 24px">
+<input id="chat-input" placeholder="消息" style="flex:1;border:0;background:transparent;font-size:16px;outline:none;color:var(--ink)">
+<button id="chat-send" class="cta">发送</button>
+</div>
 </section></div>
 <footer><div class="foot-word">LocalPilot</div><div class="foot-row"><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></div></footer>
 </div><script>
@@ -323,7 +333,7 @@ const featHTML=FEATURES.map((f,i)=>`<div class="feat"><div><span class="tag">${f
 $('feat-grid-home').innerHTML=featHTML;
 function route(){
  const h=location.hash.replace('#/','')||'home';
- const name=['home','bench','sweep','quant','machine'].includes(h)?h:'home';
+ const name=['home','bench','sweep','quant','machine','assistant'].includes(h)?h:'home';
  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+name);
  document.querySelectorAll('.nav-links a').forEach(a=>
   a.classList.toggle('active',a.getAttribute('href')==='#/'+(name==='home'?'':name)||(name==='home'&&a.getAttribute('href')==='#/')));
@@ -437,6 +447,26 @@ async function loadMachine(force){
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 }
 
+const chatHistory=[];
+async function sendChat(){
+ const text=$('chat-input').value.trim();if(!text)return;
+ $('chat-input').value='';
+ $('chat-log').innerHTML+=`<div class="metric"><p style="font-size:17px">${text.replace(/</g,'&lt;')}</p></div>`;
+ $('chat-log').innerHTML+='<p class="mut" id="chat-wait"><span class="spin"></span>思考中…</p>';
+ chatHistory.push({role:'user',content:text});
+ try{
+  const r=await fetch('api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({messages:chatHistory})});
+  const d=await r.json();
+  $('chat-wait').remove();
+  const reply=d.error||d.content;
+  chatHistory.push({role:'assistant',content:reply});
+  $('chat-log').innerHTML+=`<div class="metric"><p style="font-size:17px;line-height:1.75;white-space:pre-wrap">${reply.replace(/</g,'&lt;')}</p></div>`;
+ }catch(e){$('chat-wait').textContent='没连上，再试一次';}
+ scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+}
+$('chat-send').onclick=sendChat;
+$('chat-input').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 load();
 </script></body></html>
 """
@@ -754,6 +784,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 500)
 
     def do_POST(self) -> None:  # noqa: N802
+        if urlparse(self.path).path == "/api/chat":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(min(length, 32768)) or b"{}")
+                messages = payload.get("messages") or []
+                last = messages[-1]["content"] if messages else ""
+                from . import cloud as cloud_mod
+                prompt = ("你是 LocalPilot 助手，帮本地部署大模型的新手。"
+                          "用户粘贴的报错或问题如下，用简洁中文翻译成人话："
+                          "先说发生了什么，再给可执行的修复步骤，不超过250字。\n\n" + last)
+                result = cloud_mod.chat(prompt)
+                self._send_json({"content": result["content"]})
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+            return
         if urlparse(self.path).path == "/api/delete-model":
             try:
                 length = int(self.headers.get("Content-Length") or 0)
