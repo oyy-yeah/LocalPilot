@@ -19,33 +19,38 @@ PAGE = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LocalPilot — 本地模型的显存账本与溢出诊断</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#0a0a0a;--paper:#f4f4f2;--mut:#8a8a86;--line:#dcdcd8;--accent:#2b4bff;--ok:#0a7d4f;--warn:#b25e00;--bad:#c62828}
+:root{--ink:#0a0a0a;--paper:#f4f4f2;--mut:#6e6e69;--line:#dcdcd8;--accent:#1e4fd8;--deep:#062a47;--ok:#0a7d4f;--warn:#b25e00;--bad:#c62828}
 *{box-sizing:border-box;margin:0}
 html{scroll-behavior:smooth}
 body{background:var(--paper);color:var(--ink);font-family:Inter,Arial,"Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;overflow-x:hidden}
-@media(pointer:coarse){body{cursor:auto}#cursor{display:none}}
-#cursor{position:fixed;width:14px;height:14px;border:1.5px solid var(--ink);border-radius:50%;pointer-events:none;z-index:99;transform:translate(-50%,-50%);transition:width .25s,height .25s,background .25s;mix-blend-mode:difference;border-color:#fff}
-#cursor.big{width:64px;height:64px;background:#fff}
 #progress{position:fixed;top:0;left:0;height:2px;background:var(--accent);width:0;z-index:98}
 .wrap{max-width:1240px;margin:0 auto;padding:0 32px}
-nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:22px 0;mix-blend-mode:difference;color:#fff}
+nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:18px 0;background:rgba(244,244,242,.85);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);border-bottom:1px solid var(--line);color:var(--ink)}
 .logo{font-size:18px;font-weight:600;letter-spacing:-.02em}
 .tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut)}
 .nav-links{display:flex;gap:28px}
-.nav-links a{color:#fff;text-decoration:none;font-size:14px;font-weight:500;position:relative;padding:4px 0}
-.nav-links a::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:0;background:#fff;transition:width .35s cubic-bezier(.22,1,.36,1)}
+.nav-links a{color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;position:relative;padding:4px 0}
+.nav-links a::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--accent);transition:width .35s cubic-bezier(.22,1,.36,1)}
 .nav-links a:hover::after,.nav-links a.active::after{width:100%}
 .hero{padding:9vh 0 6vh}
 .hero .tag{display:block;margin-bottom:28px}
-h1{font-size:clamp(56px,10.5vw,148px);line-height:.98;font-weight:600;letter-spacing:-.035em}
+h1{font-size:clamp(56px,10.5vw,148px);line-height:1.04;font-weight:600;letter-spacing:-.012em}
 h1 .line{display:block;overflow:hidden}
 h1 .line span{display:inline-block;transform:translateY(110%);animation:rise 1s cubic-bezier(.22,1,.36,1) forwards}
 h1 .line:nth-child(2) span{animation-delay:.12s}
-h1 em{font-style:normal;color:transparent;-webkit-text-stroke:2px var(--ink)}
+h1 em{font-style:normal;color:transparent;-webkit-text-stroke:1.5px var(--ink)}
 @keyframes rise{to{transform:translateY(0)}}
 .hero p{margin-top:36px;font-size:19px;line-height:1.55;max-width:560px;color:#3d3d3a;opacity:0;animation:fade 1s .5s forwards}
 @keyframes fade{to{opacity:1}}
+.hero-cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:42px;opacity:0;animation:fade 1s .7s forwards}
+a.btn{display:inline-block;font-size:15px;font-weight:500;border-radius:999px;padding:14px 30px;border:1px solid var(--ink);background:transparent;color:var(--ink);text-decoration:none;transition:background .3s,color .3s,border-color .3s,transform .15s;will-change:transform}
+a.btn.cta{background:var(--ink);color:var(--paper)}
+a.btn:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+a.btn:active{transform:scale(.97)}
+.big,.result-num,.m-val,.sea-num{font-variant-numeric:tabular-nums}
 .marquee{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0;overflow:hidden;white-space:nowrap;margin:4vh 0 0}
 .marquee:hover div{animation-play-state:paused}
 .marquee div{display:inline-block;animation:scroll 22s linear infinite;font-family:ui-monospace,monospace;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut)}
@@ -57,14 +62,16 @@ h1 em{font-style:normal;color:transparent;-webkit-text-stroke:2px var(--ink)}
 .cell:hover{background:var(--ink);color:var(--paper)}
 .cell:hover .mut{color:#b9b9b4}.cell:hover .tag{color:#b9b9b4}
 .cell .idx{position:absolute;top:24px;right:24px;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)}
-.big{font-size:clamp(30px,3.4vw,44px);font-weight:600;letter-spacing:-.03em;line-height:1.05;margin:52px 0 12px;word-break:break-all}
+.big{font-size:clamp(30px,3.4vw,44px);font-weight:600;letter-spacing:-.015em;line-height:1.08;margin:52px 0 12px;overflow-wrap:break-word}
+.entry{margin-top:44px}.entry+.entry{margin-top:24px}
+.entry .big{font-size:22px;line-height:1.3;letter-spacing:-.01em;margin:0 0 6px}
 .mut{color:var(--mut);font-size:14px;line-height:1.6;transition:color .4s}
 .bar{height:3px;background:var(--line);margin:16px 0 6px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);width:0;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
 section{padding:11vh 0 0}
 .sec-head{display:flex;align-items:baseline;gap:24px;border-bottom:1px solid var(--ink);padding-bottom:18px}
 .sec-head .no{font-family:ui-monospace,monospace;font-size:12px;color:var(--accent)}
-h2{font-size:clamp(38px,5.5vw,72px);font-weight:600;letter-spacing:-.03em;line-height:1}
+h2{font-size:clamp(38px,5.5vw,72px);font-weight:600;letter-spacing:-.015em;line-height:1.08}
 .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:36px 0}
 select{background:transparent;color:var(--ink);border:1px solid var(--ink);border-radius:999px;padding:12px 20px;font-size:14px;cursor:pointer;transition:background .3s,color .3s}
 select:hover{background:var(--ink);color:var(--paper)}
@@ -75,7 +82,7 @@ button:active{transform:scale(.97)}
 button:disabled{opacity:.35;cursor:default}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation-duration:.15s!important;transition-duration:.15s!important}
- h1 .line span{transform:none}.hero p{opacity:1}
+ h1 .line span{transform:none}.hero p{opacity:1}.hero-cta{opacity:1}
  .reveal{opacity:1;transform:none}
  .marquee div{animation:none}
  button:active{transform:none}}
@@ -92,11 +99,12 @@ pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-si
 .sweep-row.best .ctx{color:var(--accent);font-weight:600}
 .badge{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;padding:3px 12px;font-size:12px;margin-left:10px;vertical-align:2px}
 .feat-grid{display:grid;grid-template-columns:repeat(3,1fr);border-left:1px solid var(--line);margin-top:48px}
-.feat{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:30px 26px 38px;transition:background .4s,color .4s}
+.feat{display:flex;flex-direction:column;min-height:248px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:30px 26px 34px;transition:background .4s,color .4s}
 .feat:nth-child(-n+3){border-top:1px solid var(--line)}
 .feat:hover{background:var(--ink);color:var(--paper)}
-.feat:hover .mut{color:#b9b9b4}.feat:hover .tag{color:var(--accent)}
-.feat h3{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:40px 0 10px}
+.feat:hover .mut{color:#b9b9b4}.feat:hover .tag{color:#a8bcff}.feat:hover .cmd{color:#b9b9b4}
+.feat h3{font-size:24px;font-weight:600;letter-spacing:-.015em;margin:28px 0 10px}
+.feat .cmd{margin-top:auto;padding-top:30px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--mut);letter-spacing:.02em;transition:color .4s}
 .view{animation:viewin .7s cubic-bezier(.22,1,.36,1)}
 @keyframes viewin{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
 @media(max-width:900px){.feat-grid{grid-template-columns:repeat(2,1fr)}.nav-links{gap:16px}}
@@ -114,10 +122,29 @@ pre{white-space:pre-wrap;border-top:1px solid var(--line);padding:24px 0;font-si
 .opt:last-of-type{border-bottom:0}
 .opt input{width:20px;height:20px;accent-color:var(--accent);margin-top:2px;cursor:pointer}
 .opt b{font-size:16px}.opt p{margin-top:4px}
-footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.sea{margin:11vh calc(50% - 50vw) 0;background:var(--deep);color:#eef4fa;padding:11vh max(32px,calc(50vw - 620px));position:relative;overflow:hidden}
+.sea .tag{color:#8fb8d8}
+.sea h2{margin:22px 0 16px}
+.sea .lead{color:#c7d9e8;font-size:17px;line-height:1.65;max-width:560px}
+.sea .waves{position:absolute;right:-40px;top:28px;width:540px;max-width:70vw;opacity:.35;pointer-events:none}
+.sea-bars{margin-top:56px;max-width:840px;position:relative}
+.sea-row{display:grid;grid-template-columns:190px 1fr 160px;gap:24px;align-items:center;padding:22px 0;border-top:1px solid rgba(238,244,250,.16)}
+.sea-row:last-child{border-bottom:1px solid rgba(238,244,250,.16)}
+.sea-name{font-size:17px;font-weight:600}.sea-name small{display:block;color:#8fb8d8;font-weight:400;font-size:13px;margin-top:5px}
+.sea-track{height:6px;background:rgba(238,244,250,.14);border-radius:999px;overflow:hidden}
+.sea-fill{height:100%;width:0;border-radius:999px;background:#7fb2e5;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
+.sea-row.dim .sea-fill{background:#3d6a8f}
+.sea.in .sea-fill{width:var(--w)}
+.sea-num{font-size:30px;font-weight:600;text-align:right}.sea-num small{font-size:13px;color:#8fb8d8;font-weight:400}
+.sea a.more{display:inline-block;margin-top:46px;color:#eef4fa;border:1px solid rgba(238,244,250,.45);border-radius:999px;padding:13px 28px;text-decoration:none;font-size:14px;font-weight:500;transition:background .3s,color .3s}
+.sea a.more:hover{background:#eef4fa;color:var(--deep)}
+footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
+.foot-word{font-size:clamp(56px,9vw,118px);font-weight:600;letter-spacing:-.02em;line-height:1;color:transparent;-webkit-text-stroke:1.5px #c4c4be;margin-bottom:38px;user-select:none}
+.foot-row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.sweep-row{grid-template-columns:84px 1fr 140px}}
+@media(max-width:640px){nav{flex-direction:column;align-items:flex-start;gap:12px;padding:16px 0}.nav-links{gap:18px;flex-wrap:wrap}.hero{padding:7vh 0 5vh}.feat{min-height:0}.sea{padding:9vh 20px}.sea-row{grid-template-columns:112px 1fr 98px;gap:14px}.sea-num{font-size:22px}}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{padding:0 20px}}
 </style></head><body>
 <div id="progress"></div>
@@ -128,6 +155,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <span class="tag">Ollama · 显存账本 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
 <p>显存只有 8GB 的夜晚，模型被挤出显卡时，不必猜。权重、对话记忆、其他开销，一笔一笔排开；调优，是看懂之后的事。</p>
+<div class="hero-cta"><a class="btn cta magnetic" href="#/bench">量一量</a><a class="btn magnetic" href="#/quant">Q4，还是 Q5</a></div>
 </header>
 <div class="marquee"><div id="mq"></div></div>
 <div class="grid reveal">
@@ -135,6 +163,24 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
  <div class="cell"><span class="tag">VRAM · 显存</span><span class="idx">02</span><div id="gpu"></div></div>
  <div class="cell"><span class="tag">Models · 本地模型</span><span class="idx">03</span><div id="models"></div></div>
  <div class="cell"><span class="tag">Backends · 推理后端</span><span class="idx">04</span><div id="backends"></div></div>
+</div>
+<div class="sea reveal">
+<svg class="waves" viewBox="0 0 540 120" fill="none" stroke="#7fb2e5" stroke-width="1.5" aria-hidden="true">
+<path d="M0 30 Q 67 5 135 30 T 270 30 T 405 30 T 540 30"/>
+<path d="M0 62 Q 67 37 135 62 T 270 62 T 405 62 T 540 62" opacity=".6"/>
+<path d="M0 94 Q 67 69 135 94 T 270 94 T 405 94 T 540 94" opacity=".35"/></svg>
+<span class="tag">实测 · RTX 4060 Laptop · 8GB</span>
+<h2>升一档，慢了四成</h2>
+<p class="lead">同一台电脑，同一道题，上下文 8192。Q5 的权重更重，重到溢出显存——多出来的精度，先被等待吃掉。</p>
+<div class="sea-bars">
+<div class="sea-row"><div class="sea-name">Q4_K_M<small>5.58 GiB · 全部在显卡</small></div>
+<div class="sea-track"><div class="sea-fill" style="--w:100%"></div></div>
+<div class="sea-num">46.42 <small>字/秒</small></div></div>
+<div class="sea-row dim"><div class="sea-name">Q5_K_M<small>5.81 GiB · 14% 被挤到 CPU</small></div>
+<div class="sea-track"><div class="sea-fill" style="--w:58.5%"></div></div>
+<div class="sea-num">27.16 <small>字/秒</small></div></div>
+</div>
+<a class="more" href="#/quant">去量化对比</a>
 </div><section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>安静地，做完这些事</h2></div>
 <div class="feat-grid" id="feat-grid-home"></div></section></div>
 <div class="view" id="view-bench" hidden><section>
@@ -173,7 +219,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:28px 0 48px;displ
 <div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
 <div id="machine-body"><p class="mut"><span class="spin"></span>读取中…大概 2 分钟</p></div>
 </section></div>
-<footer><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></footer>
+<footer><div class="foot-word">LocalPilot</div><div class="foot-row"><span class="tag">LocalPilot — 本地模型的显存账本与溢出诊断</span><span class="tag">github.com/oyy-yeah/LocalPilot</span></div></footer>
 </div><script>
 const $=id=>document.getElementById(id);let last=null;
 const words="LEDGER — DIAGNOSE — EXPLAIN — OPTIMIZE — ";
@@ -200,8 +246,10 @@ async function load(){
   <div class="bar"><i id="vram-bar"></i></div><p class="mut">${g.name}</p>`:'<div class="big">—</div><p class="mut">未检测到 NVIDIA 显卡</p>';
  if(g){countUp($('vram-n'),g.vram_used_mib,0);
   requestAnimationFrame(()=>$('vram-bar').style.width=(g.vram_used_mib/g.vram_total_mib*100)+'%');}
- $('models').innerHTML=d.models.length?d.models.map(m=>`<div class="big" style="font-size:26px;margin:52px 0 6px">${m.name.split('/').pop()}</div><p class="mut">${m.parameter_size||''} ${m.quantization||''}</p>`).join(''):'<div class="big">—</div><p class="mut">未检测到 Ollama 模型</p>';
- const bk=(d.backends||[]).map(b=>`<div class="big" style="font-size:26px;margin:52px 0 6px">${b.name}</div><p class="mut">${b.base} · ${b.models.length} 个模型</p>`).join('');
+ const wbr=t=>t.replace(/([:-])/g,'$1<wbr>');
+ $('models').innerHTML=d.models.length?d.models.map(m=>`<div class="entry"><div class="big">${wbr(m.name.split('/').pop())}</div><p class="mut">${m.parameter_size||''} ${m.quantization||''}</p></div>`).join(''):'<div class="big">—</div><p class="mut">未检测到 Ollama 模型</p>';
+ const bk=(d.backends||[]).map(b=>`<div class="entry"><div class="big">${b.name}</div><p class="mut">${b.base} · ${b.models.length} 个模型</p></div>`).join('')
+  +(d.backends&&d.backends.length?'<p class="mut" style="margin-top:26px">本地运行 · 数据不出这台电脑</p>':'');
  const gg=(d.gguf_files||[]).length?`<p class="mut">GGUF 文件 ${d.gguf_files.length} 个</p>`:'';
  $('backends').innerHTML=(bk||'<div class="big">—</div><p class="mut">未检测到推理后端</p>')+gg;
  const opts=d.models.map(m=>`<option>${m.name}</option>`).join('');
@@ -279,17 +327,17 @@ $('sweep-run').onclick=async()=>{
   .forEach(f=>f.style.width=f.dataset.w+'%'),60));
 };
 const FEATURES=[
- ["显存账本","显存去哪了","权重、对话记忆、其他开销、剩余空间。实测、估算、预留，各自标明。"],
- ["溢出诊断","慢，总有原因","速度与卸载一起量，溢出在哪里，一眼可见；还没运行，也能预知。"],
- ["检测画像","先看清这张卡","带宽、分级、显存的去向。下载之前，心里先有数。"],
- ["多档扫描","五档之间","上下文一档档试过去，速度与空间的平衡点，自己浮出来。"],
- ["量化对比","Q4，还是 Q5","同样的题，两种分量。升一档值不值，数字不撒谎。"],
- ["一键固化","把答案留下来","调好的配置固化成变体，下次打开，还是这个速度。"],
- ["运行时守护","夜里也有人看着","温度、显存、漂移——出问题之前，先有一声提醒。"],
- ["多后端","以 Ollama 为主","LM Studio、llama.cpp、vLLM 为实验性支持。"],
- ["云端兜底","本地优先","跑不动的长题，透明地交给云端；不想上云的，永远留在本地。"]
+ ["显存账本","显存去哪了","权重、对话记忆、其他开销、剩余空间。实测、估算、预留，各自标明。","diagnose"],
+ ["溢出诊断","慢，总有原因","速度与卸载一起量，溢出在哪里，一眼可见；还没运行，也能预知。","predict"],
+ ["检测画像","先看清这张卡","带宽、分级、显存的去向。下载之前，心里先有数。","profile"],
+ ["多档扫描","五档之间","上下文一档档试过去，速度与空间的平衡点，自己浮出来。","sweep"],
+ ["量化对比","Q4，还是 Q5","同样的题，两种分量。升一档值不值，数字不撒谎。","quant-compare"],
+ ["配置固化","把答案留下来","调好的配置固化成变体，下次打开，还是这个速度。","modelfile"],
+ ["运行时守护","夜里也有人看着","温度、显存、漂移——出问题之前，先有一声提醒。","guard"],
+ ["多后端","以 Ollama 为主","LM Studio、llama.cpp、vLLM 为实验性支持。","backends"],
+ ["云端兜底","本地优先","跑不动的长题，透明地交给云端；不想上云的，永远留在本地。","route"]
 ];
-const featHTML=FEATURES.map((f,i)=>`<div class="feat"><span class="tag">${f[0]}</span><span class="idx" style="float:right;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)">${String(i+1).padStart(2,'0')}</span><h3>${f[1]}</h3><p class="mut">${f[2]}</p></div>`).join('');
+const featHTML=FEATURES.map((f,i)=>`<div class="feat"><div><span class="tag">${f[0]}</span><span class="idx" style="float:right;font-family:ui-monospace,monospace;font-size:11px;color:var(--mut)">${String(i+1).padStart(2,'0')}</span></div><h3>${f[1]}</h3><p class="mut">${f[2]}</p><div class="cmd">localpilot ${f[3]}</div></div>`).join('');
 $('feat-grid-home').innerHTML=featHTML;
 function route(){
  const h=location.hash.replace('#/','')||'home';
@@ -443,7 +491,8 @@ def _demo_doctor() -> dict:
                     "parameter_size": "8.2B", "quantization": "Q4_K_M"}],
         "running": [], "ollama_error": None,
         "backends": [{"name": "Ollama", "base": "http://127.0.0.1:11434", "kind": "ollama",
-                      "models": ["localpilot-qwen3:latest", _DEMO_MODEL]}],
+                      "models": ["localpilot-qwen3:latest", _DEMO_MODEL,
+                                 "modelscope.cn/Qwen/Qwen3-8B-GGUF:Q5_K_M"]}],
         "gguf_files": [],
     }
 
