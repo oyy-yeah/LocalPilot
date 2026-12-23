@@ -926,6 +926,22 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 payload = json.loads(self.rfile.read(length) or b"{}")
                 messages, model, max_tokens = _assistant_request(payload)
+                if payload.get("route") == "privacy":
+                    if DEMO:
+                        self._send_json({"content": "隐私模式不上云。演示站没有本地模型，"
+                                         "在自己电脑上运行就能用本地模型回答。"})
+                        return
+                    try:
+                        local_models = ollama_client.list_models()
+                        if not local_models:
+                            raise RuntimeError("本地还没有模型")
+                        bench = ollama_client.benchmark(
+                            local_models[0].name, num_ctx=8192,
+                            num_predict=256, prompt=messages[-1]["content"])
+                        self._send_json({"content": bench.response_preview or "—"})
+                    except Exception as exc:
+                        self._send_json({"content": f"隐私模式只走本地，但本地没跑起来：{exc}"})
+                    return
                 if DEMO:
                     # 公开演示站与云端解释一样带限流，避免访客刷 Token 券；
                     # 对话需要多轮，额度比单次解释放宽
