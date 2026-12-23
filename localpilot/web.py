@@ -154,7 +154,6 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div class="view" id="view-home"><header class="hero">
 <span class="tag">Ollama · 显存账本 · 溢出诊断</span>
 <h1><span class="line"><span>让本地大模型</span></span><span class="line"><span>跑出它<em>该有</em>的速度</span></span></h1>
-<p>显存只有 8GB 的夜晚，模型被挤出显卡时，不必猜。权重、对话记忆、其他开销，一笔一笔排开；调优，是看懂之后的事。</p>
 <div class="hero-cta"><a class="btn cta magnetic" href="#/bench">量一量</a><a class="btn magnetic" href="#/quant">Q4，还是 Q5</a></div>
 </header>
 <div class="marquee"><div id="mq"></div></div>
