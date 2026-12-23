@@ -166,7 +166,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <section class="reveal"><div class="sec-head"><span class="no">/ 00</span><h2>安静地，做完这些事</h2></div>
 <div class="feat-grid" id="feat-grid-home"></div></section></div>
 <div class="view" id="view-bench" hidden><section>
-<div class="sec-head"><span class="no">/ 01</span><h2>量一量，它跑多快</h2></div>
+<div class="sec-head"><span class="no">/ 02</span><h2>量一量，它跑多快</h2></div>
 <div class="row">
  <select id="model"></select>
  <label class="mut">上下文 <select id="ctx">
@@ -180,7 +180,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div class="row"><label class="mut">上下文 <select id="predict-ctx"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option><option>40960</option></select></label>
 <button id="predict-run">预判</button><span id="predict-result" class="mut"></span></div>
 </section></div><div class="view" id="view-sweep" hidden><section>
-<div class="sec-head"><span class="no">/ 02</span><h2>五档之间，找平衡</h2></div>
+<div class="sec-head"><span class="no">/ 03</span><h2>五档之间，找平衡</h2></div>
 <div class="row">
  <select id="sweep-model"></select>
  <button id="sweep-run" class="cta magnetic">开始扫描</button>
@@ -189,7 +189,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div id="sweep-result"><p class="mut">结果会排成一列，最合适的那一档，自己会亮起来。</p></div>
 </section></div>
 <div class="view" id="view-quant" hidden><section>
-<div class="sec-head"><span class="no">/ 03</span><h2>量化对比</h2></div>
+<div class="sec-head"><span class="no">/ 04</span><h2>量化对比</h2></div>
 <div class="row"><button id="quant-run" class="cta magnetic">同题对比</button><span class="mut">同样的题，两种分量</span></div>
 <div id="quant-result"></div>
 <h3 style="font-size:26px;margin:72px 0 6px">您的显卡更适合的模型参数</h3>
@@ -198,7 +198,7 @@ footer{margin-top:14vh;border-top:1px solid var(--ink);padding:44px 0 48px}
 <div id="models-result"></div>
 </section></div>
 <div class="view" id="view-machine" hidden><section>
-<div class="sec-head"><span class="no">/ 04</span><h2>我的电脑</h2></div>
+<div class="sec-head"><span class="no">/ 01</span><h2>我的电脑</h2></div>
 <div id="gguf-body"></div><div id="machine-body"><p class="mut"><span class="spin"></span>读取中…大概 2 分钟</p></div>
 </section></div>
 <div class="view" id="view-assistant" hidden><section>
